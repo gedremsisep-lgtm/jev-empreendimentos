@@ -1,20 +1,24 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.47",
-  "arquivo": "jev-1.0.47.html",
-  "data": "2026-11-23",
-  "sha256": "6e49e37ef584a0e863f3e4453c6eaff6bb084648ad826f0a8c9b3ad2f7029f8a",
-  "tamanho": 2456178,
+  "versao": "1.0.48",
+  "arquivo": "jev-1.0.48.html",
+  "data": "2026-11-30",
+  "sha256": "2d7a528dce6494cb6fa38b2ad5efc5fa7c28980af3e97269ad4d9d4d711bc988",
+  "tamanho": 2513871,
   "notas": [
-    "Meta R$ 50 mil: placar por frente e comando único da sede",
-    "Day-Trade: bolsa e cripto com laboratório e simulação",
-    "Produtos: vitrine de afiliados com relatório CSV",
-    "Chácara: plano de meio hectare",
-    "Infoprodutos: lojas e gerador de anúncios",
-    "Veículos: plano de frota com gatilhos"
+    "Mídia reconstruída: lista de canais, com o YouTube Canal Dark primeiro",
+    "Canal Dark: painel de vídeos, aprovar e pedir ajuste, com a ponte local",
+    "Cenas 3D (Blender): passo a passo e gerador de pedido",
+    "Módulo anterior de Redes Sociais guardado e acessível"
   ],
-  "substitui": "1.0.46",
+  "substitui": "1.0.47",
   "anteriores": [
+    {
+      "versao": "1.0.47",
+      "arquivo": "jev-1.0.47.html",
+      "sha256": "6e49e37ef584a0e863f3e4453c6eaff6bb084648ad826f0a8c9b3ad2f7029f8a",
+      "data": "2026-11-23"
+    },
     {
       "versao": "1.0.46",
       "arquivo": "jev-1.0.46.html",
@@ -44,12 +48,6 @@
       "arquivo": "jev-1.0.42.html",
       "sha256": "cfdd165f8ffc103dbae4d3d362d3e1f6ca01b5da76afa5280a8b3ecf150ee19e",
       "data": "2026-11-04"
-    },
-    {
-      "versao": "1.0.41",
-      "arquivo": "jev-1.0.41.html",
-      "sha256": "759ea4e83d1db209fd8e572229c6a89543ee3b879ac69bc34ff20fc5251bc065",
-      "data": "2026-11-03"
     }
   ]
 }
