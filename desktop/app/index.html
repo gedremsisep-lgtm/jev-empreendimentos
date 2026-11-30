@@ -908,7 +908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.47';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.48';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -1009,7 +1009,7 @@ function go(pg){
   const R = {vigias:vigiasRender, ctl:controleRender, soft:softRender, dt:dtRender, meta:metaRender, hub:hubRender, fin:finRender, obras:obrasRender, orc:orcRender, crono:cronoRender, proj:projRender,
              mat:matRender, mo:moRender, rdo:rdoRender, med:medRender, imoveis:imoveisRender,
              veiculos:veiculosRender, chacara:chacaraRender, produtos:produtosRender, info:infoRender,
-             midia:midiaRender, galeria:galeriaRender, pes:pesRender, rel:relRender, cel:celRender, nuvem:nuvemRender, cfg:cfgRender,
+             midia:midiaEntrar, galeria:galeriaRender, pes:pesRender, rel:relRender, cel:celRender, nuvem:nuvemRender, cfg:cfgRender,
              ver:verRender,
              i3pn:imp3dPainelRender, i3calc:imp3dCalcRender, i3img:imp3dImgRender, i3orc:imp3dOrcRender, i3cli:imp3dCliRender,
              i3imp:imp3dImpRender, i3fil:imp3dFilRender, i3des:imp3dDesRender, i3prod:imp3dProdRender,
@@ -8355,7 +8355,12 @@ async function prodAfilProxima(un){
    NEGÓCIO: REDES SOCIAIS (canais, perfis e páginas)
    ========================================================================= */
 let MID_TAB = 'canais';
-function midStab(t){ MID_TAB = t; midiaRender(); }
+function midStab(t){
+  MID_TAB = t;
+  /* no Mídia novo, os atalhos antigos ('videos', 'c3d', 'auto') apontam para a aba certa do canal */
+  if(typeof MID2!=='undefined' && !MID2.legado){ MID2.tela='canal'; MID2.aba = ({videos:'videos',c3d:'cenas',auto:'redes'})[t] || MID2.aba; }
+  midiaRender();
+}
 
 /* Para que serve cada canal. Não é enfeite: é o que decide o que acontece
    quando você clica em postar. Um canal de cortes começa por um link do
@@ -8377,7 +8382,7 @@ function midFinalidade(c){
   return MID_FINALIDADES[(c && c.finalidade) || 'proprio'] || MID_FINALIDADES.proprio;
 }
 
-async function midiaRender(){
+async function midiaRenderLegado(){
   const root = document.getElementById('midia-root');
   await finLoad();
   const canais = await dbGetAll('canais');
@@ -8447,6 +8452,8 @@ async function midiaRender(){
   if(MID_TAB==='pia')    await piaTabRender();
   if(MID_TAB==='pub')    await midTabPublicar();
   if(MID_TAB==='plat')   await midTabPlataformas();
+  if(MID_TAB==='auto')   await midTabCentral();
+  if(MID_TAB==='c3d')    await c3Tab();
   if(MID_TAB==='des')    await midTabDesempenho(canais,videos);
 }
 
@@ -8609,7 +8616,7 @@ async function canalDetalhe(id){
      <button class="btn" onclick="canalForm(${id})"><i class="ti ti-edit"></i>Editar</button>`,'lg');
 }
 
-async function midTabVideos(canais,videos){
+async function midTabVideosLegado(canais,videos){
   const body = document.getElementById('mid-body');
   const mapC = {}; canais.forEach(c=>mapC[c.id]=c);
   if(!canais.length){
@@ -18859,12 +18866,14 @@ const MENU_GRUPOS = [
       { id: 'videos', nome: 'Pauta e vídeos',   ic: 'ti-video' },
       { id: 'gerar',  nome: 'Montar do zero',   ic: 'ti-sparkles' },
       { id: 'pia',    nome: 'Produção IA Local', ic: 'ti-cpu' },
+      { id: 'c3d',    nome: 'Cenas 3D (Blender)', ic: 'ti-cube' },
       { id: 'cort',   nome: 'Cortes de vídeo longo', ic: 'ti-scissors' }
     ] },
   { id: 'publicar', nome: 'Publicar', ic: 'ti-send',
     diz: 'Levar o vídeo pronto para as plataformas. O último clique é sempre seu.',
     abas: [
       { id: 'pub',  nome: 'Publicar um vídeo', ic: 'ti-send' },
+      { id: 'auto', nome: 'Redes e motores',    ic: 'ti-send' },
       { id: 'plat', nome: 'Onde publicar',     ic: 'ti-world' }
     ] },
   { id: 'resultado', nome: 'Resultados', ic: 'ti-chart-bar',
@@ -27326,6 +27335,795 @@ function frotaRetrato(){
   FROTA_MARCOS.forEach(x => { const m = fp.marcos[x.id] || {}; L.push(`- Mês ${x.mes} · ${x.nome} · ${m.status || 'Planejado'} · gatilho: ${x.gatilho}${m.obs ? ' · obs: ' + m.obs : ''}`); });
   L.push('', 'Proteção: ' + FROTA_PROTECAO.map(([k,t]) => `${fp.protecao[k] ? '[x]' : '[ ]'} ${t.split(':')[0]}`).join('; '));
   return L.join('\n');
+}
+/* =========================================================================
+   REDES E MOTORES — gestão de onde o vídeo vai, rede por rede
+
+   O QUE É E O QUE NÃO É
+   ---------------------
+   O JeV é um arquivo que roda no navegador e guarda tudo no próprio
+   computador. Por isso esta tela NÃO guarda senha nem chave de nenhuma rede,
+   e NÃO posta por conta própria.
+
+   Hoje existem DOIS motores que postam de verdade, e os dois podem escrever
+   na mesma conta: a Central de Canais (da Fábrica de Reels, aba ao lado, com
+   envio pronto para YouTube, Facebook, Instagram, TikTok e Pinterest) e a
+   Postagem Automática (Instagram e TikTok). Esta tela existe para você
+   escolher UM motor por rede e não postar o mesmo vídeo duas vezes.
+   Ela faz quatro coisas:
+
+   1. Mostra, rede por rede, como se posta, o que a rede exige para pagar e
+      o que custa postar nela.
+   2. Guarda a SUA decisão por rede: em uso, planejada ou descartada, e QUAL
+      motor posta nela.
+   3. Avisa quando a mesma rede está com dois motores.
+   4. Monta o comando certo para a Postagem Automática, para você colar no
+      PowerShell: postar agora, agendar ou vigiar a pasta dos vídeos.
+
+   Levantado nas páginas oficiais e em fontes técnicas em 29/11/2026. Regra
+   de plataforma muda: confira a data antes de decidir em cima de um número.
+   ========================================================================= */
+
+const CEN_DATA = '29/11/2026';
+
+/* modo: auto = a Postagem Automática já posta · semi = o JeV abre a tela de
+   envio e prepara o texto · manual = não vale automatizar */
+const CEN_REDES = [
+  { id:'yts', nome:'YouTube Shorts', ic:'ti-brand-youtube', cor:'#E74C3C', prio:1, modo:'auto',
+    url:'https://studio.youtube.com',
+    monet:'500 inscritos + 3 milhões de views de Shorts em 90 dias (fundos de fãs) · 1.000 + 10 milhões para anúncios',
+    motores:['central'],
+    como:'A Central de Canais já tem o envio ao YouTube pronto: sobe o vídeo na hora da aprovação e o YouTube publica no horário. Falta só conectar a conta Google em Conectores, dentro dela. A Postagem Automática não posta no YouTube.',
+    custo:'Sem custo por envio. A cota padrão do projeto é de 10.000 unidades por dia; a documentação traz números diferentes de custo por envio (100 ou 1.600 unidades) — confira na página Cotas do seu projeto no Google.',
+    risco:'Pela regra da API do Google, vídeos enviados por um projeto não auditado ficam PRIVADOS. Se os vídeos aparecerem privados no seu canal, é isso, e a saída é pedir a auditoria de conformidade do YouTube para o seu projeto.',
+    passo:'Conectar a conta Google na Central de Canais. Se o envio sair privado, pedir a auditoria.' },
+  { id:'tt', nome:'TikTok', ic:'ti-brand-tiktok', cor:'#111827', prio:2, modo:'auto',
+    url:'https://www.tiktok.com/tiktokstudio/upload',
+    monet:'10.000 seguidores + 100.000 views em 30 dias · vídeo precisa passar de 1 minuto para contar',
+    motores:['postagem','central'],
+    como:'Dois motores têm envio ao TikTok: a Postagem Automática (já conectada e ligada, em modo rascunho: o vídeo chega ao app do celular e você publica por lá) e a Central de Canais.',
+    custo:'Sem custo de API.',
+    risco:'Aplicativos sem auditoria do TikTok só conseguem postar em conta privada pela postagem direta. Por isso o modo é rascunho. Para postar público direto, o app precisa ser auditado pelo TikTok.',
+    passo:'Escolher um motor só para o TikTok.' },
+  { id:'fb', nome:'Facebook Reels', ic:'ti-brand-facebook', cor:'#1877F2', prio:3, modo:'auto',
+    url:'https://business.facebook.com/latest/reels_composer',
+    monet:'Programa unificado de monetização, em abertura gradual · paga também por foto e texto',
+    motores:['central'],
+    como:'A Central de Canais já publica Reels e vídeo na Página do Facebook (a própria rede agenda no horário). Conecte a Página em Conectores, dentro dela. A Postagem Automática não posta no Facebook.',
+    custo:'Sem custo de API.',
+    risco:'Se o app da Meta sair do modo de teste, a publicação na Página pode exigir revisão da Meta.',
+    passo:'Conectar a Página na Central de Canais.' },
+  { id:'kwai', nome:'Kwai', ic:'ti-video', cor:'#FF6B00', prio:4, modo:'manual',
+    url:'https://www.kwai.com/creators',
+    monet:'Cerca de 1.000 seguidores (a plataforma não publica o requisito) · saque por Pix',
+    motores:['manual'],
+    como:'Não encontrei API aberta de postagem para contas do Kwai no Brasil, e a Central de Canais chegou à mesma conclusão: deixa o vídeo "pronto para postar", com texto e arquivo, e avisa no horário. A plataforma da Kuaishou (China) tem permissão de publicar vídeo, mas não confirmei que sirva para o Kwai internacional.',
+    custo:'Sem custo conhecido.',
+    risco:'Automatizar por meios não oficiais (simular o aplicativo) pode derrubar a conta. O envio é pelo aplicativo do celular.',
+    passo:'Manter manual. Rever se a Kwai abrir uma API de criadores.' },
+  { id:'ig', nome:'Instagram Reels', ic:'ti-brand-instagram', cor:'#C13584', prio:5, modo:'auto',
+    url:'https://www.instagram.com',
+    monet:'Não paga por visualização no Brasil (bônus só por convite). Vale pela venda com link de afiliado.',
+    motores:['postagem','central'],
+    como:'Dois motores têm envio ao Instagram: a Postagem Automática (já conectada e ligada, com a conta profissional ligada a uma Página do Facebook) e a Central de Canais.',
+    custo:'Sem custo de API.',
+    risco:'O acesso (token) da Postagem Automática vence em 28/01/2027 e precisa ser gerado de novo no Depurador da Meta. O programa avisa antes.',
+    passo:'Escolher um motor só para o Instagram.' },
+  { id:'x', nome:'X (Twitter)', ic:'ti-world', cor:'#111111', prio:6, modo:'semi',
+    url:'https://x.com/compose/post',
+    monet:'Não pesquisei o requisito atual de pagamento aos criadores — confira antes de investir tempo.',
+    motores:['manual'],
+    como:'Nenhum dos dois motores posta no X. A API existe, só no modelo pago por uso: sem assinatura, você compra créditos.',
+    custo:'Cada post custa US$ 0,015, mas um post COM LINK custa US$ 0,20 (cerca de 13 vezes mais). Para quem divulga link de afiliado, esse é o custo que pesa. O preço do envio de vídeo não consta na lista.',
+    risco:'Vídeo de mais de 140 segundos é recusado em contas sem a permissão específica.',
+    passo:'Só vale automatizar se o X for dar retorno; por ora, semiautomático.' },
+  { id:'yt', nome:'YouTube (vídeo longo)', ic:'ti-brand-youtube', cor:'#C0392B', prio:2, modo:'auto',
+    url:'https://studio.youtube.com',
+    monet:'500 inscritos + 3.000 h de exibição (fundos de fãs) · 1.000 inscritos + 4.000 h para anúncios',
+    motores:['central'],
+    como:'Mesmo envio e mesma limitação do YouTube Shorts: pela Central de Canais, e privado até a auditoria se o projeto não for auditado.',
+    custo:'Igual ao YouTube Shorts.',
+    risco:'Igual ao YouTube Shorts.',
+    passo:'Mesmo projeto do Google serve para Shorts e vídeo longo.' },
+  { id:'bili', nome:'Bilibili', ic:'ti-video', cor:'#00A1D6', prio:7, modo:'manual',
+    url:'https://member.bilibili.com/platform/upload/video/frame',
+    monet:'Não vale para público brasileiro: foco na China e na Ásia.',
+    motores:['manual'],
+    como:'Nenhum dos dois motores posta no Bilibili. Não existe API oficial pública para desenvolvedores de fora da China; as ferramentas que existem usam o login da conta (cookie) por baixo dos panos.',
+    custo:'Sem custo de API.',
+    risco:'Ferramenta não oficial com o login da sua conta arrisca bloqueio e expõe a conta. Não recomendo automatizar.',
+    passo:'Manter manual e deixar por último.' }
+];
+
+const CEN_MODOS = {
+  auto:   { n:'Envio pronto',    cor:'#1F7A44', bg:'#E6F4EC' },
+  semi:   { n:'Semiautomático', cor:'#B7791F', bg:'#FDF3DC' },
+  manual: { n:'Manual',         cor:'#5B6260', bg:'#ECEFEE' }
+};
+const CEN_ESTADOS = { uso:'Em uso', plano:'Planejada', fora:'Descartada' };
+const CEN_MOTORES = {
+  central:  'Central de Canais',
+  postagem: 'Postagem Automática',
+  manual:   'Manual (eu posto)'
+};
+
+let CEN_CFG = null;   // {id:{estado,nota}}
+
+async function cenCarregar(){
+  const todos = await dbGetAll('config');
+  const reg = todos.find(x=>x.chave==='central_redes');
+  CEN_CFG = (reg && reg.redes) || {};
+  CEN_CFG._reg = reg ? reg.id : null;
+}
+async function cenGravar(){
+  const redes = {}; Object.keys(CEN_CFG).forEach(k=>{ if(k!=='_reg') redes[k] = CEN_CFG[k]; });
+  if(CEN_CFG._reg){
+    await dbPut('config', {id:CEN_CFG._reg, chave:'central_redes', redes});
+  } else {
+    CEN_CFG._reg = await dbAdd('config', {chave:'central_redes', redes});
+  }
+}
+function cenMotorDe(r){
+  const c = CEN_CFG[r.id];
+  if(c && c.motor && (r.motores.includes(c.motor) || c.motor==='manual')) return c.motor;
+  return r.motores[0];
+}
+function cenEstadoDe(r){
+  const c = CEN_CFG[r.id];
+  if(c && c.estado) return c.estado;
+  return (r.modo==='auto') ? 'uso' : 'plano';
+}
+
+/* ---------------------------------------------------------------- tela */
+async function midTabCentral(){
+  const body = document.getElementById('mid-body');
+  await cenCarregar();
+  const pubs = await dbGetAll('publicacoes');
+  const lim = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  const recentes = id => pubs.filter(p=>p.plataforma===id && String(p.dtPub||'')>=lim).length;
+
+  const ordem = CEN_REDES.slice().sort((a,b)=>a.prio-b.prio);
+  const nAuto = CEN_REDES.filter(r=>r.modo==='auto').length;
+
+  let h = `<div class="al ai"><i class="ti ti-info-circle"></i><div>
+    <b>Como funciona.</b> O JeV não guarda senha nem chave de rede nenhuma e não posta sozinho: quem posta é a
+    <b>Central de Canais</b> (da Fábrica de Reels) ou a <b>Postagem Automática</b>, dois programas separados neste
+    computador. Aqui você <b>decide e acompanha cada rede</b> e escolhe qual motor posta em cada uma.
+    Levantamento de <b>${CEN_DATA}</b> — regra de plataforma muda, confira antes de decidir.</div></div>
+    <div class="al aw"><i class="ti ti-alert-triangle"></i><div><b>Atenção a Instagram e TikTok:</b> os dois motores
+    sabem postar nessas contas. Escolha <b>um só</b> para cada rede e deixe o outro desligado (na Postagem Automática:
+    <code>.\\postar.bat desligar instagram</code>), senão o mesmo vídeo pode sair duas vezes.
+    <button class="btn xs gh" style="margin-left:8px" onclick="midStab('ccan')"><i class="ti ti-send"></i>Abrir a Central de Canais</button></div></div>`;
+
+  h += `<div class="kg" style="margin-bottom:14px">
+    <div class="kc gn"><div class="lb"><i class="ti ti-send"></i>Com envio pronto</div><div class="vl">${nAuto}</div>
+      <div class="sb">falta conectar a conta em cada motor</div></div>
+    <div class="kc am"><div class="lb"><i class="ti ti-list-check"></i>Em uso</div>
+      <div class="vl">${CEN_REDES.filter(r=>cenEstadoDe(r)==='uso').length}</div><div class="sb">redes em uso agora</div></div>
+    <div class="kc bl"><div class="lb"><i class="ti ti-check"></i>Posts em 30 dias</div>
+      <div class="vl">${CEN_REDES.reduce((s,r)=>s+recentes(r.id),0)}</div><div class="sb">registrados em Publicar um vídeo</div></div>
+  </div>`;
+
+  /* ---- redes, na ordem de prioridade para monetizar ---- */
+  h += `<div class="card"><div class="hd"><i class="ti ti-world"></i>Redes, da que mais vale a pena para a menos
+    <span class="tt" style="margin-left:8px">ordem pensada em monetização</span></div><div class="bd">`;
+  ordem.forEach(r=>{
+    const m = CEN_MODOS[r.modo], est = cenEstadoDe(r), nota = (CEN_CFG[r.id]&&CEN_CFG[r.id].nota)||'';
+    h += `<div style="border:1px solid var(--bg3);border-left:4px solid ${r.cor};border-radius:8px;padding:11px 13px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <i class="ti ${r.ic}" style="color:${r.cor};font-size:20px"></i><b style="font-size:14px">${esc(r.nome)}</b>
+        <span class="st" style="background:${m.bg};color:${m.cor}">${m.n}</span>
+        <span class="tt">${recentes(r.id)} post(s) em 30 dias</span>
+        <span class="sp" style="flex:1"></span>
+        <label class="tt" style="margin:0">Quem posta:</label>
+        <select onchange="cenMotor('${r.id}',this.value)" style="font-size:12px">
+          ${r.motores.concat(r.motores.includes('manual')?[]:['manual']).map(k=>`<option value="${k}" ${k===cenMotorDe(r)?'selected':''}>${CEN_MOTORES[k]}</option>`).join('')}</select>
+        <select onchange="cenEstado('${r.id}',this.value)" style="font-size:12px">
+          ${Object.keys(CEN_ESTADOS).map(k=>`<option value="${k}" ${k===est?'selected':''}>${CEN_ESTADOS[k]}</option>`).join('')}</select>
+        <button class="btn xs gh" onclick="abrirFora('${r.url}')"><i class="ti ti-external-link"></i>Abrir envio</button>
+      </div>
+      ${r.motores.filter(k=>k!=='manual').length>1?`<div class="al aw" style="padding:6px 10px;margin:7px 0 0"><i class="ti ti-alert-triangle"></i><div>Dois motores postam aqui. Deixe ligado só o escolhido em "Quem posta".</div></div>`:''}
+      <div style="font-size:12.5px;line-height:1.7;color:var(--text2);margin-top:7px">
+        <b>Para monetizar:</b> ${esc(r.monet)}<br>
+        <b>Como se posta:</b> ${esc(r.como)}<br>
+        <b>Custo:</b> ${esc(r.custo)}<br>
+        <b>Cuidado:</b> ${esc(r.risco)}
+        ${r.passo?`<br><b>Próximo passo:</b> ${esc(r.passo)}`:''}
+      </div>
+      <input placeholder="Sua anotação sobre esta rede (opcional)" value="${esc(nota)}"
+        onchange="cenNota('${r.id}',this.value)" style="width:100%;box-sizing:border-box;margin-top:7px;font-size:12px"></div>`;
+  });
+  h += `</div></div>`;
+
+  /* ---- comando para a Postagem Automática ---- */
+  h += `<div class="card"><div class="hd"><i class="ti ti-send"></i>Mandar um vídeo para a Postagem Automática</div><div class="bd">
+    <div class="tt" style="margin-bottom:9px">Preencha e copie o comando. Cole no PowerShell, dentro da pasta da Postagem Automática.
+      Nada é enviado daqui: o comando só vale quando você o executa.</div>
+    <div class="fr3">
+      <div class="fg" style="grid-column:span 2"><label>Caminho do vídeo (MP4)</label>
+        <input id="cen-arq" placeholder="C:\\JeV\\videos\\meu-video.mp4" oninput="cenMontar()"></div>
+      <div class="fg"><label>Quando</label>
+        <select id="cen-modo" onchange="cenMontar()">
+          <option value="agendar">Agendar</option><option value="agora">Postar agora</option></select></div>
+    </div>
+    <div class="fr3">
+      <div class="fg" style="grid-column:span 2"><label>Legenda (quebras de linha viram espaço)</label>
+        <textarea id="cen-leg" rows="3" style="width:100%;box-sizing:border-box" oninput="cenMontar()"></textarea></div>
+      <div class="fg"><label>Redes</label>
+        <label style="display:block"><input type="checkbox" id="cen-r-instagram" checked onchange="cenMontar()"> Instagram</label>
+        <label style="display:block"><input type="checkbox" id="cen-r-tiktok" checked onchange="cenMontar()"> TikTok (rascunho)</label>
+        <div id="cen-quando-box" style="margin-top:6px"><label style="font-size:11.5px">Data e hora</label>
+          <input type="datetime-local" id="cen-quando" onchange="cenMontar()"></div></div>
+    </div>
+    <div id="cen-aviso"></div>
+    <pre id="cen-cmd" style="background:#0F1412;color:#D7F5E3;padding:11px 13px;border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:8px 0"></pre>
+    <div class="brow"><button class="btn gn sm" onclick="cenCopiar('cen-cmd')"><i class="ti ti-copy"></i>Copiar comando</button></div>
+  </div></div>`;
+
+  h += `<div class="card"><div class="hd"><i class="ti ti-folder"></i>Pasta vigiada: a fábrica entrega, a Postagem Automática enfileira</div><div class="bd">
+    <div class="tt" style="margin-bottom:9px">Aponte a pasta onde a fábrica de vídeos deixa os MP4 prontos. A partir daí, cada vídeo novo
+      entra na fila da Postagem Automática sozinho (vídeos que já estavam lá não entram). Rode uma vez.</div>
+    <div class="fg"><label>Pasta</label><input id="cen-pasta" value="C:\\JeV\\videos" oninput="cenMontarPasta()"></div>
+    <pre id="cen-cmd2" style="background:#0F1412;color:#D7F5E3;padding:11px 13px;border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:8px 0"></pre>
+    <div class="brow"><button class="btn gn sm" onclick="cenCopiar('cen-cmd2')"><i class="ti ti-copy"></i>Copiar comando</button>
+      <button class="btn gh sm" onclick="cenCopiarTexto('.\\\\postar.bat status')"><i class="ti ti-list-check"></i>Copiar: ver status</button>
+      <button class="btn gh sm" onclick="cenCopiarTexto('.\\\\postar.bat fila')"><i class="ti ti-clock"></i>Copiar: ver fila</button></div>
+  </div></div>`;
+
+  body.innerHTML = h;
+  cenMontar(); cenMontarPasta();
+}
+
+/* ---------------------------------------------------------------- ações */
+async function cenEstado(id, v){
+  CEN_CFG[id] = Object.assign({}, CEN_CFG[id], {estado:v});
+  await cenGravar(); toast('Anotado.','ag'); midiaRender();
+}
+async function cenMotor(id, v){
+  CEN_CFG[id] = Object.assign({}, CEN_CFG[id], {motor:v});
+  await cenGravar(); toast('Motor anotado.','ag'); midiaRender();
+}
+async function cenNota(id, v){
+  CEN_CFG[id] = Object.assign({}, CEN_CFG[id], {nota:v});
+  await cenGravar(); toast('Anotação guardada.','ag');
+}
+
+/* PowerShell: entre aspas simples nada é interpretado; só a aspa simples
+   precisa ser dobrada. É o jeito que não deixa a legenda virar comando. */
+function cenPs(s){ return "'" + String(s==null?'':s).replace(/'/g,"''") + "'"; }
+
+function cenMontar(){
+  const arq = val('cen-arq');
+  const modo = val('cen-modo') || 'agendar';
+  const leg = val('cen-leg').replace(/\s*\r?\n\s*/g,' ');
+  const redes = ['instagram','tiktok'].filter(r=>{ const e=document.getElementById('cen-r-'+r); return e && e.checked; });
+  const quando = val('cen-quando').replace('T',' ');
+  const box = document.getElementById('cen-quando-box'); if(box) box.style.display = modo==='agendar' ? '' : 'none';
+  const av = [];
+  if(!arq) av.push('Falta o caminho do vídeo.');
+  else if(!/\.mp4$/i.test(arq)) av.push('A Postagem Automática posta MP4. O arquivo precisa terminar em .mp4.');
+  if(!redes.length) av.push('Escolha pelo menos uma rede.');
+  if(modo==='agendar' && !quando) av.push('Escolha a data e a hora.');
+  let cmd = '.\\postar.bat ' + modo + ' ' + cenPs(arq || 'C:\\caminho\\video.mp4');
+  if(leg) cmd += ' --legenda ' + cenPs(leg);
+  if(redes.length) cmd += ' --redes ' + redes.join(',');
+  if(modo==='agendar') cmd += ' --quando ' + cenPs(quando || 'AAAA-MM-DD HH:MM');
+  const alvo = document.getElementById('cen-cmd'); if(alvo) alvo.textContent = cmd;
+  const a = document.getElementById('cen-aviso');
+  if(a){
+    let t = '';
+    if(modo==='agora') t += `<div class="al aw" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div><b>Postar agora publica de verdade</b> nas redes marcadas, assim que você executar o comando. O TikTok recebe como rascunho e você publica pelo celular.</div></div>`;
+    if(av.length) t += `<div class="al ae" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div>${av.map(esc).join('<br>')}</div></div>`;
+    a.innerHTML = t;
+  }
+}
+function cenMontarPasta(){
+  const p = val('cen-pasta') || 'C:\\JeV\\videos';
+  const e = document.getElementById('cen-cmd2'); if(e) e.textContent = '.\\postar.bat vigiar ' + cenPs(p);
+}
+async function cenCopiarTexto(t){
+  try{ await navigator.clipboard.writeText(t); toast('Comando copiado.','ag'); }
+  catch(e){ toast('Não consegui copiar. Selecione o texto e use Ctrl+C.','aw'); }
+}
+function cenCopiar(id){ const e = document.getElementById(id); if(e) cenCopiarTexto(e.textContent); }
+/* ============================================================
+   62_canaldark.js — Mídias > Vídeos no modelo do Canal Dark
+   Mostra os vídeos produzidos pelo Pipeline Canal Dark PRO (cartões por situação,
+   gaveta com player, para postar, produção e roteiro, aprovar e pedir ajuste).
+   Os dados vêm da "ponte" local (canal-dark-ponte\ponte.js, 127.0.0.1:3150), que só
+   lê as pastas do canal e chama o canal.bat do próprio produto.
+   O registro antigo de pauta e receita continua intacto, logo abaixo.
+   ============================================================ */
+const CDK_URL = 'http://127.0.0.1:3150';
+const CDK_SIT = {
+  produzindo:{ nome:'Produzindo',        cor:'#2563EB' },
+  imagens:   { nome:'Esperando imagens', cor:'#B45309' },
+  ok:        { nome:'Esperando OK',      cor:'#C28A00' },
+  agendado:  { nome:'Agendado',          cor:'#7C3AED' },
+  noar:      { nome:'No ar',             cor:'#1F7A44' },
+  parado:    { nome:'Parado',            cor:'#C0392B' }
+};
+let CDK = { aba:'videos', filtro:'todos', canal:'', canais:[], videos:[], off:false, msg:'', timer:null, aberto:null, abaGav:'postar' };
+
+async function cdkGet(rota){
+  const r = await fetch(CDK_URL+rota, {cache:'no-store'});
+  return r.json();
+}
+async function cdkPost(corpo){
+  const r = await fetch(CDK_URL+'/acao', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(corpo)});
+  return r.json();
+}
+const cdkArq = (v,rel)=> `${CDK_URL}/arq/${encodeURIComponent(v.canal)}/${encodeURIComponent(v.id)}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+const cdkDur = s => { s=Math.round(Number(s)||0); return s? Math.floor(s/60)+':'+String(s%60).padStart(2,'0') : ''; };
+
+async function cdkCarregar(){
+  try{
+    const s = await cdkGet('/saude');
+    if(!s.ok) throw new Error('ponte');
+    CDK.canais = s.canais||[];
+    if(!CDK.canal || !CDK.canais.some(c=>c.id===CDK.canal)) CDK.canal = s.atual || (CDK.canais[0]&&CDK.canais[0].id) || '';
+    const l = CDK.canal ? await cdkGet('/videos?canal='+encodeURIComponent(CDK.canal)) : {ok:true,videos:[]};
+    CDK.videos = l.videos||[]; CDK.off = false; CDK.msg = s.instalado ? '' : 'A ponte achou a pasta, mas não achou o canal.bat do Canal Dark.';
+  }catch(e){ CDK.off = true; CDK.videos = []; }
+}
+
+function cdkPara(){ if(CDK.timer){ clearInterval(CDK.timer); CDK.timer=null; } }
+function cdkLigaRelogio(){
+  cdkPara();
+  CDK.timer = setInterval(async ()=>{
+    if(MID_TAB!=='videos' || !document.getElementById('cdk-raiz')){ cdkPara(); return; }
+    if(document.querySelector('#mk-form.on, .modal.on')) return;   /* não mexe com a gaveta aberta */
+    await cdkCarregar(); cdkDesenha();
+  }, 6000);
+}
+
+async function midTabVideos(canais,videos){
+  const body = document.getElementById('mid-body');
+  /* no Mídia novo não há registro antigo embaixo: só o painel do Canal Dark */
+  if(typeof MID2!=='undefined' && !MID2.legado){
+    body.innerHTML = '<div id="cdk-raiz"></div>';
+    await cdkCarregar(); cdkDesenha(); cdkLigaRelogio();
+    return;
+  }
+  await midTabVideosLegado(canais,videos);
+  const legado = body.innerHTML;
+  body.innerHTML = `<div id="cdk-raiz"></div>
+    <details class="cdk-leg" style="margin-top:14px"><summary class="tt" style="cursor:pointer;padding:6px 2px">
+      <i class="ti ti-chart-bar"></i> Registro de pauta e receita (views, curtidas, RPM) — o que você já tinha</summary>${legado}</details>`;
+  await cdkCarregar(); cdkDesenha(); cdkLigaRelogio();
+}
+
+function cdkEstilo(){
+  return `<style>
+  .cdk-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .cdk-chip{border:1px solid rgba(128,128,128,.35);border-radius:999px;padding:4px 12px;font-size:12.5px;cursor:pointer;background:transparent;color:inherit}
+  .cdk-chip.on{background:#C0392B;border-color:#C0392B;color:#fff}
+  .cdk-chip b{opacity:.75;margin-left:4px}
+  .cdk-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .cdk-card{border:1px solid rgba(128,128,128,.3);border-radius:12px;overflow:hidden;background:rgba(128,128,128,.06);display:flex;flex-direction:column}
+  .cdk-img{position:relative;aspect-ratio:16/9;background:rgba(128,128,128,.18);cursor:pointer;display:flex;align-items:center;justify-content:center;color:#888;font-size:12px}
+  .cdk-img img{width:100%;height:100%;object-fit:cover;display:block}
+  .cdk-st{position:absolute;left:8px;top:8px;color:#fff;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px}
+  .cdk-du{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.72);color:#fff;font-size:11.5px;border-radius:6px;padding:1px 6px}
+  .cdk-ct{padding:10px 12px;flex:1}
+  .cdk-ct b{display:block;line-height:1.25;margin-bottom:4px;cursor:pointer}
+  .cdk-bar{height:4px;background:rgba(128,128,128,.25);border-radius:4px;overflow:hidden;margin-top:6px}
+  .cdk-bar i{display:block;height:100%;background:#2563EB}
+  .cdk-ac{display:flex;gap:8px;padding:0 12px 12px}
+  .cdk-sh{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .cdk-sh video,.cdk-sh .cdk-cv{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#111}
+  .cdk-gav{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+  @media(max-width:860px){.cdk-gav{grid-template-columns:1fr}}
+  .cdk-gav video{width:100%;border-radius:10px;background:#000;max-height:46vh}
+  .cdk-tabs{display:flex;gap:4px;margin:10px 0}
+  .cdk-tabs button{border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;border-radius:8px;padding:5px 12px;cursor:pointer}
+  .cdk-tabs button.on{background:rgba(128,128,128,.22);font-weight:600}
+  .cdk-caixa{border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+  .cdk-pre{white-space:pre-wrap;font-size:13px;line-height:1.45;margin:4px 0 0}
+  .cdk-capas{display:flex;gap:8px;flex-wrap:wrap}
+  .cdk-capas img{width:150px;border-radius:8px;border:2px solid transparent}
+  .cdk-capas img.on{border-color:#C0392B}
+  </style>`;
+}
+
+function cdkFiltrados(){
+  let l = CDK.videos;
+  if(CDK.filtro!=='todos') l = l.filter(v=>v.status===CDK.filtro);
+  return l;
+}
+
+function cdkDesenha(){
+  const raiz = document.getElementById('cdk-raiz'); if(!raiz) return;
+  if(CDK.off){
+    raiz.innerHTML = cdkEstilo() + `<div class="card"><div class="hd"><i class="ti ti-video"></i>Vídeos do Canal Dark</div><div class="bd">
+      <div class="al aw"><i class="ti ti-plug"></i><div><b>A ponte do Canal Dark não está ligada.</b><br>
+      Dê dois cliques em <span class="mono">C:\\JeV\\jev-empreendimentos\\canal-dark-ponte\\INICIAR_PONTE.bat</span> e deixe a janela aberta.
+      Depois clique em Atualizar. Ela só lê as pastas do Canal Dark e chama o programa dele; nada sai do seu computador.</div></div>
+      <div style="margin-top:10px"><button class="btn sm" onclick="cdkAtualizar()"><i class="ti ti-refresh"></i>Atualizar</button></div></div></div>`;
+    return;
+  }
+  const cont = {todos:CDK.videos.length}; Object.keys(CDK_SIT).forEach(k=>cont[k]=CDK.videos.filter(v=>v.status===k).length);
+  const nShorts = CDK.videos.reduce((s,v)=>s+v.shorts.length,0);
+  let h = cdkEstilo() + `<div class="card"><div class="hd"><i class="ti ti-video"></i>Vídeos do Canal Dark<span class="sp"></span>
+      ${CDK.canais.length>1?`<select class="sel" onchange="cdkTrocaCanal(this.value)">${CDK.canais.map(c=>`<option value="${esc(c.id)}" ${c.id===CDK.canal?'selected':''}>${esc(c.nome)}</option>`).join('')}</select>`:`<span class="tt">${esc((CDK.canais[0]||{}).nome||'')}</span>`}
+      <button class="btn sm gh" onclick="cdkAtualizar()"><i class="ti ti-refresh"></i>Atualizar</button></div><div class="bd">
+      ${CDK.msg?`<div class="al aw"><i class="ti ti-alert-circle"></i>${esc(CDK.msg)}</div>`:''}
+      <div class="cdk-tabs"><button class="${CDK.aba==='videos'?'on':''}" onclick="cdkAba('videos')">Vídeos ${CDK.videos.length}</button>
+        <button class="${CDK.aba==='shorts'?'on':''}" onclick="cdkAba('shorts')">Shorts ${nShorts}</button></div>`;
+  if(CDK.aba==='videos'){
+    h += `<div class="cdk-chips"><button class="cdk-chip ${CDK.filtro==='todos'?'on':''}" onclick="cdkFiltro('todos')">Todos</button>
+      ${Object.keys(CDK_SIT).map(k=>`<button class="cdk-chip ${CDK.filtro===k?'on':''}" onclick="cdkFiltro('${k}')">${CDK_SIT[k].nome}${cont[k]?`<b>${cont[k]}</b>`:''}</button>`).join('')}</div>`;
+    const l = cdkFiltrados();
+    if(!l.length) h += `<div class="empty"><i class="ti ti-video-off"></i><b>Nenhum vídeo ${CDK.filtro==='todos'?'ainda':'nesta situação'}</b>
+      Para pedir um vídeo, abra o painel do Canal Dark (<span class="mono">ABRIR.bat</span>) e use a aba Conversa.</div>`;
+    else h += `<div class="cdk-grade">${l.map(cdkCartao).join('')}</div>`;
+  }else{
+    const sh = []; CDK.videos.forEach(v=>v.shorts.forEach(s=>sh.push({v,s})));
+    h += sh.length ? `<div class="cdk-sh">${sh.map(({v,s})=>`<div><video controls preload="none" ${s.capa?`poster="${cdkArq(v,s.capa)}"`:''} src="${cdkArq(v,s.arquivo)}"></video>
+        <div class="tt" style="margin-top:4px">${esc(s.id)} · ${cdkDur(s.duracao)}<br>${esc(v.titulo)}</div>
+        <button class="btn xs gh" onclick="cdkCopiaPostar('${esc(v.canal)}','${esc(v.id)}','${esc(s.id)}')"><i class="ti ti-copy"></i>Comando de postagem</button></div>`).join('')}</div>`
+      : `<div class="empty"><i class="ti ti-video-off"></i><b>Nenhum short pronto</b>Os shorts aparecem aqui quando o vídeo termina de produzir.</div>`;
+  }
+  raiz.innerHTML = h + `</div></div>`;
+}
+
+function cdkCartao(v){
+  const s = CDK_SIT[v.status]||CDK_SIT.parado;
+  const p = v.progresso && v.status==='produzindo' ? v.progresso : null;
+  const pct = p && p.total ? Math.min(100,Math.round(p.feito/p.total*100)) : 0;
+  let linha = '';
+  if(p) linha = `<span class="tt">${esc(p.mensagem||p.etapa||'produzindo')}</span><div class="cdk-bar"><i style="width:${pct}%"></i></div>`;
+  else if(v.status==='parado') linha = `<span class="tt" style="color:#C0392B">${esc((v.detalhe||'parou').slice(0,110))}</span>`;
+  else if(v.status==='ok' && v.etapa==='produzindo') linha = `<span class="tt">retocando · ${esc(v.detalhe||'')}</span>`;
+  else if(v.reaprovar) linha = `<span class="tt">mudou depois da aprovação: aprove de novo</span>`;
+  else linha = `<span class="tt">${v.legenda?'com legenda':''}${v.shorts.length?` · ${v.shorts.length} short(s)`:''}</span>`;
+  const botoes = v.status==='ok'
+    ? `<button class="btn sm gn" onclick="cdkAprovar('${esc(v.canal)}','${esc(v.id)}')"><i class="ti ti-check"></i>Aprovar</button>
+       <button class="btn sm gh" onclick="cdkAjuste('${esc(v.canal)}','${esc(v.id)}')">Pedir ajuste</button>`
+    : v.status==='parado'
+    ? `<button class="btn sm gh" onclick="cdkRetomar('${esc(v.canal)}','${esc(v.id)}')"><i class="ti ti-refresh"></i>Retomar</button>
+       <button class="btn sm gh" onclick="cdkAbrir('${esc(v.canal)}','${esc(v.id)}')">Detalhes</button>`
+    : `<button class="btn sm gh" onclick="cdkAbrir('${esc(v.canal)}','${esc(v.id)}')">Detalhes</button>`;
+  return `<div class="cdk-card"><div class="cdk-img" onclick="cdkAbrir('${esc(v.canal)}','${esc(v.id)}')">
+      ${v.capa?`<img loading="lazy" src="${cdkArq(v,v.capa)}" alt="">`:'sem capa'}
+      <span class="cdk-st" style="background:${s.cor}">${s.nome}</span>${v.duracao?`<span class="cdk-du">${cdkDur(v.duracao)}</span>`:''}</div>
+    <div class="cdk-ct"><b onclick="cdkAbrir('${esc(v.canal)}','${esc(v.id)}')">${esc(v.titulo)}</b>${linha}</div>
+    <div class="cdk-ac">${botoes}</div></div>`;
+}
+
+function cdkAba(a){ CDK.aba=a; cdkDesenha(); }
+function cdkFiltro(f){ CDK.filtro=f; cdkDesenha(); }
+async function cdkTrocaCanal(id){ CDK.canal=id; await cdkCarregar(); cdkDesenha(); }
+async function cdkAtualizar(){ await cdkCarregar(); cdkDesenha(); toast(CDK.off?'A ponte continua desligada.':'Atualizado.', CDK.off?'aw':undefined); }
+
+async function cdkAcao(canal,id,acao,texto,okMsg){
+  try{
+    const r = await cdkPost({canal,id,acao,texto});
+    if(r.ok){ toast(okMsg||r.mensagem||'Feito.'); }
+    else{ toast((r.erro||r.mensagem||'O Canal Dark recusou.').split('\n').slice(-2).join(' '),'aw'); }
+    await cdkCarregar(); cdkDesenha(); return r;
+  }catch(e){ toast('Não consegui falar com a ponte do Canal Dark.','aw'); return {ok:false}; }
+}
+function cdkAprovar(canal,id){
+  confirmar('Aprovar e agendar','O Canal Dark confere as checagens e, estando tudo certo, o vídeo entra na agenda do YouTube na próxima publicação. Aprovar não publica na hora.',
+    async()=>{ closeModal('mk-form'); await cdkAcao(canal,id,'aprovar','','Aprovado. Entra na agenda do YouTube.'); });
+}
+function cdkAjuste(canal,id){
+  modal('Pedir ajuste','ti-edit',`<div class="fg"><label>O que mudar neste vídeo?</label>
+    <textarea id="cdk-aj" placeholder="Ex.: trocar a capa, encurtar o short, mudar o título"></textarea></div>
+    <div class="tt">O vídeo volta para ajuste e sai da agenda se ainda não subiu. Depois, peça a refação pela Conversa do painel do Canal Dark.</div>`,
+    `<button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
+     <button class="btn gn" onclick="cdkAjusteOk('${esc(canal)}','${esc(id)}')">Pedir ajuste</button>`);
+}
+async function cdkAjusteOk(canal,id){
+  const t = val('cdk-aj'); if(!t){ toast('Diga o que mudar.','aw'); return; }
+  closeModal('mk-form'); await cdkAcao(canal,id,'ajuste',t,'Pedido de ajuste registrado.');
+}
+async function cdkRetomar(canal,id){ await cdkAcao(canal,id,'retomar','','Retomado: volta para a fila.'); }
+async function cdkAbrirPasta(canal,id){ await cdkAcao(canal,id,'abrir-pasta','','Pasta aberta.'); }
+
+function cdkCopiaPostar(canal,id,sid){
+  const v = CDK.videos.find(x=>x.canal===canal&&x.id===id); if(!v) return;
+  const s = v.shorts.find(x=>x.id===sid); if(!s) return;
+  const q = t => "'"+String(t).replace(/'/g,"''")+"'";
+  const leg = (s.titulo||v.titulo).replace(/\s*#shorts\s*$/i,'').trim();
+  const cmd = `.\\postar.bat agendar ${q(s.caminho)} --legenda ${q(leg)} --redes instagram,tiktok --quando 'AAAA-MM-DD HH:MM'`;
+  (navigator.clipboard?navigator.clipboard.writeText(cmd):Promise.reject()).then(
+    ()=>toast('Comando copiado. Troque a data e cole no PowerShell da Postagem Automática.'),
+    ()=>modal('Comando de postagem','ti-copy',`<textarea readonly style="width:100%;min-height:90px" onclick="this.select()">${esc(cmd)}</textarea>`,
+      `<button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>`));
+}
+
+async function cdkAbrir(canal,id){
+  CDK.aberto = {canal,id}; CDK.abaGav='postar';
+  let d; try{ d = (await cdkGet(`/video/${encodeURIComponent(canal)}/${encodeURIComponent(id)}`)).video; }catch(e){ d=null; }
+  if(!d){ toast('Não consegui abrir este vídeo.','aw'); return; }
+  CDK.det = d; cdkGaveta();
+}
+function cdkGavAba(a){ CDK.abaGav=a; cdkGaveta(true); }
+function cdkGaveta(soMiolo){
+  const d = CDK.det, s = CDK_SIT[d.status]||CDK_SIT.parado;
+  const aba = CDK.abaGav;
+  let m = '';
+  if(aba==='postar'){
+    m = (d.capas.length?`<div class="cdk-caixa"><b>Capas</b><div class="cdk-capas" style="margin-top:6px">${d.capas.map((c,i)=>`<img class="${i===0?'on':''}" src="${cdkArq(d,c)}" alt="">`).join('')}</div></div>`:'')
+      + `<div class="cdk-caixa"><b>Título</b><p class="cdk-pre">${esc(d.titulo)}</p>${d.titulos_alt.length?`<div class="tt" style="margin-top:6px">Outras opções:<br>${d.titulos_alt.map(esc).join('<br>')}</div>`:''}</div>
+         <div class="cdk-caixa"><b>Descrição</b><p class="cdk-pre">${esc(d.descricao)}</p></div>
+         ${d.tags.length?`<div class="cdk-caixa"><b>Tags</b><p class="cdk-pre">${d.tags.map(esc).join(', ')}</p></div>`:''}
+         ${d.para_criancas?`<div class="tt"><i class="ti ti-info-circle"></i> Marcado como feito para crianças.</div>`:''}`;
+  }else if(aba==='producao'){
+    m = (d.qa?`<div class="cdk-caixa"><b>Checagens (QA)</b> ${d.qa.ok?'<span style="color:#1F7A44">passou</span>':'<span style="color:#C0392B">não passou</span>'}
+        ${d.qa.erros.map(e=>`<p class="cdk-pre" style="color:#C0392B">• ${esc(e)}</p>`).join('')}${d.qa.avisos.map(e=>`<p class="cdk-pre">• ${esc(e)}</p>`).join('')}</div>`:'')
+      + `<div class="cdk-caixa"><b>Histórico</b>${d.historico.map(h=>`<div class="tt">${esc(h.quando)} · ${esc(h.etapa)} · ${esc((h.detalhe||'').slice(0,140))}</div>`).join('')}</div>`;
+  }else{
+    m = d.roteiro.length ? d.roteiro.map(b=>`<div class="cdk-caixa"><span class="tt">${esc(b.id)} ${esc(b.tipo)}</span><p class="cdk-pre">${esc(b.texto)}</p></div>`).join('')
+      : `<div class="tt">O roteiro ainda não está pronto.</div>`;
+  }
+  const shorts = d.shorts.length ? `<div style="margin-top:12px"><b class="tt">SHORTS ${d.shorts.length}</b><div class="cdk-sh" style="margin-top:6px">${d.shorts.map(x=>`<div>
+      <video controls preload="none" ${x.capa?`poster="${cdkArq(d,x.capa)}"`:''} src="${cdkArq(d,x.arquivo)}"></video>
+      <div class="tt">${esc(x.id)} · ${cdkDur(x.duracao)}</div>
+      <button class="btn xs gh" onclick="cdkCopiaPostar('${esc(d.canal)}','${esc(d.id)}','${esc(x.id)}')"><i class="ti ti-copy"></i>Comando de postagem</button></div>`).join('')}</div></div>` : '';
+  const corpo = `<div class="cdk-gav"><div>
+      ${d.final?`<video controls preload="metadata" ${d.capa?`poster="${cdkArq(d,d.capa)}"`:''} src="${cdkArq(d,'FINAL.mp4')}"></video>`:`<div class="empty"><i class="ti ti-video-off"></i>O vídeo final ainda não ficou pronto.</div>`}
+      ${shorts}</div>
+      <div><div class="cdk-caixa"><b style="color:${s.cor}">${s.nome}</b><div class="tt">${esc(d.progresso&&d.status==='produzindo'?(d.progresso.mensagem||''):(d.detalhe||''))}</div></div>
+      <div class="cdk-tabs"><button class="${aba==='postar'?'on':''}" onclick="cdkGavAba('postar')">Para postar</button>
+        <button class="${aba==='producao'?'on':''}" onclick="cdkGavAba('producao')">Produção</button>
+        <button class="${aba==='roteiro'?'on':''}" onclick="cdkGavAba('roteiro')">Roteiro</button></div>${m}</div></div>`;
+  const rodape = `<button class="btn gh" onclick="cdkAjuste('${esc(d.canal)}','${esc(d.id)}')">Pedir ajuste</button>
+    <button class="btn gh" onclick="cdkAbrirPasta('${esc(d.canal)}','${esc(d.id)}')"><i class="ti ti-folder"></i>Abrir pasta</button>
+    ${d.status==='ok'?`<button class="btn gn" onclick="cdkAprovar('${esc(d.canal)}','${esc(d.id)}')"><i class="ti ti-check"></i>Aprovar e agendar</button>`:''}`;
+  if(soMiolo && document.getElementById('cdk-gav-corpo')){ document.getElementById('cdk-gav-corpo').innerHTML = corpo; return; }
+  modal(d.titulo,'ti-video',`<div id="cdk-gav-corpo">${corpo}</div>`, rodape, 'lg');
+}
+/* ============================================================
+   63_cena3d.js — Mídias > Fazer vídeo > Cenas 3D (Blender)
+   Método do vídeo "Claude + Blender é a Melhor Maneira de Criar Vídeos com IA"
+   (Edu Dark, 26/11/2026): o Claude Code dirige o Blender pelo Blender MCP, com
+   objetos grátis (Poly Haven, Quaternius, CC0), e o render sai em MP4 para o canal.
+   Esta aba NÃO instala nem executa nada: guarda o passo a passo e o que já foi feito,
+   monta o pedido de cena para você colar no Claude Code e o comando que entrega o
+   clipe ao Canal Dark. O clique de rodar é sempre seu.
+   ============================================================ */
+const C3_PASSOS = [
+  { id:'req',  t:'O que você precisa', min:'1:34',
+    d:'Plano pago do Claude (Claude Code), Blender (grátis), Blender MCP (grátis, código aberto), Poly Haven e Quaternius (modelos grátis, CC0).',
+    links:[['Blender','https://www.blender.org/download/'],['Blender MCP','https://github.com/ahujasid/blender-mcp'],['Poly Haven','https://polyhaven.com'],['Quaternius (poly.pizza)','https://poly.pizza']] },
+  { id:'mcp',  t:'Ligar o Claude no Blender (MCP)', min:'2:21',
+    d:'Peça ao Claude Code para instalar o Blender MCP e configurar a conexão; ele diz o que fazer dentro do Blender para ligar o complemento.',
+    pedido:'Instale o Blender MCP (github.com/ahujasid/blender-mcp), configure a conexão neste Claude Code e me diga, passo a passo, o que devo clicar dentro do Blender para ligar o complemento. Não rode nada fora disso sem me avisar.' },
+  { id:'perm', t:'Aviso das permissões', min:'3:31',
+    d:'O Blender MCP deixa o Claude executar comandos dentro do Blender. Leia o que o Claude Code pedir antes de aprovar.',
+    aviso:'Cuidado do JeV (não é do vídeo): salve o arquivo .blend antes de começar e trabalhe numa cópia. Aprove só o que você entendeu. Não conecte o MCP em arquivos de terceiros.' },
+  { id:'obj',  t:'Objetos 3D de graça (Poly Haven)', min:'3:59',
+    d:'Baixe árvores, carro, céus e texturas e junte numa pasta. O Claude monta a cena a partir dela e, se faltar objeto, busca mais.' },
+  { id:'cena', t:'Montar a cena', min:'5:00',
+    d:'Use o gerador abaixo: ambiente, luz, neblina, objetos e o clima da cena, em português.' },
+  { id:'pers', t:'Personagens (e onde ele erra)', min:'6:23',
+    d:'Personagem e picape vieram do Quaternius. É onde o Claude mais erra: confira escala, posição e pose antes do render.' },
+  { id:'junta',t:'Juntar tudo', min:'7:49', d:'Personagem, cenário, luz e objetos na mesma cena.' },
+  { id:'rend', t:'Câmera e render (Eevee)', min:'8:37',
+    d:'Câmera se movendo e render no Eevee (rápido, em tempo real) em vez do Cycles. O truque exato está no vídeo, a partir de 8:37.' },
+  { id:'fim',  t:'Resultado: MP4 para o canal', min:'9:40',
+    d:'O render vira um MP4. No JeV ele segue para o Canal Dark pelo comando do fim desta aba.' }
+];
+let C3 = { feito:{}, f:{ ambiente:'floresta à noite', luz:'luz da lua fria, azulada, vinda de trás', clima:'neblina baixa entre as árvores',
+  objetos:'árvores e um carro parado na estrada de terra com o farol aceso', personagem:'', camera:'câmera lenta se aproximando do carro',
+  mood:'assustador', seg:'10', formato:'h', fps:'24', pasta:'', saida:'' }, _reg:null };
+
+async function c3Carregar(){
+  const reg = (await dbGetAll('config')).find(x=>x.chave==='cena3d');
+  if(reg){ C3.feito = reg.feito||{}; C3.f = {...C3.f, ...(reg.f||{})}; C3._reg = reg.id; }
+}
+async function c3Gravar(){
+  const d = {chave:'cena3d', feito:C3.feito, f:C3.f};
+  if(C3._reg) await dbPut('config',{id:C3._reg,...d}); else C3._reg = await dbAdd('config',d);
+}
+const c3Q = t => "'"+String(t).replace(/'/g,"''")+"'";
+function c3Pedido(){
+  const f = C3.f, res = f.formato==='v' ? '1080x1920 (vertical)' : '1920x1080 (horizontal)';
+  const l = [`Monte no Blender uma cena: ${f.ambiente||'(descreva o ambiente)'}.`];
+  if(f.objetos) l.push(`Objetos: ${f.objetos}.`);
+  if(f.personagem) l.push(`Personagem: ${f.personagem}.`);
+  if(f.luz) l.push(`Luz: ${f.luz}.`);
+  if(f.clima) l.push(`Clima: ${f.clima}.`);
+  if(f.mood) l.push(`A cena tem que parecer ${f.mood}.`);
+  if(f.camera) l.push(`Câmera: ${f.camera}.`);
+  if(f.pasta) l.push(`Os objetos que baixei do Poly Haven estão em ${f.pasta}. Se faltar algum, busque no Poly Haven (só modelos CC0) e me diga o que baixou.`);
+  l.push(`Duração: ${f.seg||10} segundos a ${f.fps||24} fps. Render no Eevee, MP4 H.264 ${res}, sem áudio${f.saida?`, salvo em ${f.saida}`:''}.`);
+  l.push('Antes de executar, salve o .blend e me mostre um plano curto do que vai fazer. Depois de montar, confira escala e posição dos objetos e me mostre um quadro de prévia antes do render final.');
+  return l.join('\n');
+}
+function c3Comando(){
+  const v = (val('c3-vid')||'ID_DO_VIDEO').trim(), a = (val('c3-arq')||'ARQUIVO_PEDIDO').trim(), m = (val('c3-mp4')||C3.f.saida||'C:\\caminho\\cena.mp4').trim();
+  return `.\\canal.bat --canal meu-canal baixar-midia ${c3Q(v)} ${c3Q(a)} ${c3Q(m)} --credito 'Cena 3D feita no Blender'`;
+}
+
+async function c3Tab(){
+  await c3Carregar();
+  const body = document.getElementById('mid-body'), f = C3.f;
+  const n = C3_PASSOS.filter(p=>C3.feito[p.id]).length;
+  const inp = (id,lab,ph,span) => `<div class="fg" ${span?`style="grid-column:span ${span}"`:''}><label>${lab}</label><input id="c3-${id}" value="${esc(f[id]||'')}" placeholder="${esc(ph||'')}" oninput="c3Campo('${id}',this.value)"></div>`;
+  body.innerHTML = `
+  <div class="card"><div class="hd"><i class="ti ti-cube"></i>Cenas 3D com Claude + Blender<span class="sp"></span><span class="tt">${n} de ${C3_PASSOS.length} passos feitos</span></div><div class="bd">
+    <div class="tt" style="margin-bottom:8px">Método do vídeo de Edu Dark (26/11/2026): o Claude Code dirige o Blender pelo MCP, com objetos grátis, e você recebe um MP4 para o canal. Aqui o JeV guarda o passo a passo e monta os pedidos. Ele não instala nem roda nada por você.</div>
+    ${C3_PASSOS.map((p,i)=>`<div class="cdk-caixa" style="border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:10px 12px;margin-bottom:8px">
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" ${C3.feito[p.id]?'checked':''} onchange="c3Marca('${p.id}',this.checked)" style="margin-top:3px">
+      <span><b>${i+1}. ${esc(p.t)}</b> <span class="tt">(vídeo ${p.min})</span><br><span class="tt">${esc(p.d)}</span></span></label>
+      ${p.links?`<div style="margin-top:6px">${p.links.map(([t,u])=>`<button class="btn xs gh" onclick="abrirFora('${u}')"><i class="ti ti-external-link"></i>${esc(t)}</button>`).join(' ')}</div>`:''}
+      ${p.pedido?`<div style="margin-top:6px"><button class="btn xs gh" onclick="c3Copia(${JSON.stringify(p.pedido).replace(/"/g,'&quot;')})"><i class="ti ti-copy"></i>Copiar pedido para o Claude Code</button></div>`:''}
+      ${p.aviso?`<div class="al aw" style="margin-top:6px"><i class="ti ti-alert-circle"></i>${esc(p.aviso)}</div>`:''}</div>`).join('')}
+  </div></div>
+  <div class="card"><div class="hd"><i class="ti ti-wand"></i>Gerador do pedido de cena</div><div class="bd">
+    <div class="fr2">${inp('ambiente','Ambiente','floresta à noite')}${inp('luz','Luz','lua fria, azulada, vinda de trás')}</div>
+    <div class="fr2">${inp('clima','Clima','neblina baixa')}${inp('mood','A cena tem que parecer','assustador, acolhedora, épica')}</div>
+    <div class="fg"><label>Objetos</label><textarea id="c3-objetos" oninput="c3Campo('objetos',this.value)">${esc(f.objetos)}</textarea></div>
+    <div class="fr2">${inp('personagem','Personagem (opcional)','um menino de capa amarela')}${inp('camera','Câmera e movimento','câmera lenta se aproximando')}</div>
+    <div class="fr4">${inp('seg','Duração (s)','10')}${inp('fps','FPS','24')}
+      <div class="fg"><label>Formato</label><select id="c3-formato" onchange="c3Campo('formato',this.value)"><option value="h" ${f.formato!=='v'?'selected':''}>Horizontal 1920x1080</option><option value="v" ${f.formato==='v'?'selected':''}>Vertical 1080x1920</option></select></div>
+      <div class="fg"></div></div>
+    <div class="fr2">${inp('pasta','Pasta dos objetos baixados','C:\\JeV\\3d\\objetos')}${inp('saida','Onde salvar o MP4','C:\\JeV\\3d\\saida\\cena.mp4')}</div>
+    <textarea id="c3-saida-pedido" readonly style="width:100%;min-height:150px;margin-top:8px" onclick="this.select()">${esc(c3Pedido())}</textarea>
+    <div style="margin-top:8px"><button class="btn gn" onclick="c3Copia(c3Pedido())"><i class="ti ti-copy"></i>Copiar pedido de cena</button></div>
+  </div></div>
+  <div class="card"><div class="hd"><i class="ti ti-send"></i>Entregar o MP4 ao Canal Dark</div><div class="bd">
+    <div class="tt" style="margin-bottom:8px">Depois do render, o Canal Dark converte e guarda o clipe com o nome que o roteiro pede. Para saber o arquivo que falta, rode <span class="mono">.\\canal.bat --canal meu-canal imagens ID_DO_VIDEO --json</span> na pasta dele.</div>
+    <div class="fr3"><div class="fg"><label>ID do vídeo</label><input id="c3-vid" placeholder="2026-11-29_arca-de-noe" oninput="c3Atualiza()"></div>
+      <div class="fg"><label>Arquivo pedido pelo roteiro</label><input id="c3-arq" placeholder="seg/b03_v.mp4" oninput="c3Atualiza()"></div>
+      <div class="fg"><label>MP4 que o Blender gerou</label><input id="c3-mp4" value="${esc(f.saida)}" oninput="c3Atualiza()"></div></div>
+    <textarea id="c3-cmd" readonly style="width:100%;min-height:60px" onclick="this.select()">${esc(c3Comando())}</textarea>
+    <div style="margin-top:8px"><button class="btn gh" onclick="c3Copia(document.getElementById('c3-cmd').value)"><i class="ti ti-copy"></i>Copiar comando</button>
+      <span class="tt" style="margin-left:8px">Cola no PowerShell da pasta do Canal Dark. O JeV não roda este comando.</span></div>
+  </div></div>`;
+}
+function c3Campo(k,v){ C3.f[k]=v; c3Gravar(); const t=document.getElementById('c3-saida-pedido'); if(t) t.value=c3Pedido(); c3Atualiza(); }
+function c3Atualiza(){ const t=document.getElementById('c3-cmd'); if(t) t.value=c3Comando(); }
+async function c3Marca(id,v){ C3.feito[id]=!!v; await c3Gravar(); const h=document.querySelector('#mid-body .hd .tt'); if(h) h.textContent=C3_PASSOS.filter(p=>C3.feito[p.id]).length+' de '+C3_PASSOS.length+' passos feitos'; }
+async function c3Copia(t){ try{ await navigator.clipboard.writeText(t); toast('Copiado.','ag'); }catch(e){ toast('Não consegui copiar. Selecione o texto e use Ctrl+C.','aw'); } }
+/* ============================================================
+   64_midia_novo.js — MÍDIA, reconstruída (30/11/2026)
+
+   Ao clicar em "Mídia" aparecem os CANAIS cadastrados, um cartão por canal.
+   Hoje só existe um: YouTube · Canal Dark. Clicar no cartão abre a página do canal,
+   com as três coisas que se faz nele: Vídeos (painel do Pipeline Canal Dark),
+   Cenas 3D (Blender) e Publicar (Redes e motores).
+
+   O módulo anterior (Redes Sociais: canais, pauta, receita, desempenho, garimpo...)
+   NÃO foi apagado: continua inteiro, atrás do botão "Módulo anterior", e uma cópia
+   dos arquivos está em arquivo/midia-antigo-2026-11-29 para reaproveitar.
+   ============================================================ */
+let MID2 = { tela:'hub', aba:'videos', canal:'canaldark', legado:false };
+let MID2_REG = { id:null, canais:[] };
+
+/* canais já cadastrados no dia 29/11: o primeiro é o Canal Dark do YouTube */
+const MID2_SEMENTE = [
+  { id:'canaldark', plataforma:'YouTube', nome:'Canal Dark',
+    desc:'Vídeos feitos pelo Pipeline Canal Dark PRO: roteiro, voz, imagens, capa e publicação no YouTube.',
+    motor:'canaldark' }
+];
+const MID2_ABAS = [
+  { id:'videos', nome:'Vídeos',             ic:'ti-video',  tab:'videos' },
+  { id:'cenas',  nome:'Cenas 3D (Blender)', ic:'ti-cube',   tab:'c3d' },
+  { id:'redes',  nome:'Publicar nas redes', ic:'ti-send',   tab:'auto' }
+];
+
+async function mid2Carregar(){
+  const reg = (await dbGetAll('config')).find(x=>x.chave==='midia_canais');
+  if(reg){ MID2_REG = { id:reg.id, canais:reg.canais||[] }; }
+  /* garante a semente: canal que faltar entra no fim, sem mexer nos que já existem */
+  let mudou = !reg;
+  MID2_SEMENTE.forEach(s=>{ if(!MID2_REG.canais.some(c=>c.id===s.id)){ MID2_REG.canais.push({...s}); mudou = true; } });
+  if(mudou){
+    const d = { chave:'midia_canais', canais:MID2_REG.canais };
+    if(MID2_REG.id) await dbPut('config',{id:MID2_REG.id,...d}); else MID2_REG.id = await dbAdd('config',d);
+  }
+}
+
+/* entrada pelo menu: sempre cai na lista de canais */
+function midiaEntrar(){
+  MID2.tela = 'hub'; MID2.legado = false; MID_TAB = 'hub';
+  if(typeof cdkPara==='function') cdkPara();
+  return midiaRender();
+}
+
+/* nome mantido: outras telas chamam midiaRender() para se redesenhar */
+async function midiaRender(){
+  const root = document.getElementById('midia-root');
+  if(!root) return;
+  if(MID2.legado){
+    await midiaRenderLegado();
+    root.insertAdjacentHTML('afterbegin',
+      `<div class="al ai" style="margin-bottom:10px"><i class="ti ti-history"></i><div>
+        <b>Módulo anterior (arquivado).</b> Tudo o que existia antes continua aqui, do jeito que estava.
+        <button class="btn xs" style="margin-left:8px" onclick="mid2Voltar()"><i class="ti ti-arrow-left"></i>Voltar ao Mídia novo</button></div></div>`);
+    return;
+  }
+  await mid2Carregar();
+  if(MID2.tela==='canal') await mid2Canal(); else await mid2Hub();
+}
+
+function mid2Voltar(){ MID2.legado = false; MID2.tela = 'hub'; MID_TAB = 'hub'; midiaRender(); }
+function mid2Legado(){ MID2.legado = true; MID_TAB = 'canais'; if(typeof cdkPara==='function') cdkPara(); midiaRender(); }
+function mid2Abrir(id){ MID2.canal = id; MID2.tela = 'canal'; MID2.aba = 'videos'; MID_TAB = 'videos'; midiaRender(); }
+function mid2Aba(a){
+  MID2.aba = a; MID2.tela = 'canal';
+  MID_TAB = (MID2_ABAS.find(x=>x.id===a)||MID2_ABAS[0]).tab;
+  midiaRender();
+}
+
+/* ---------- a lista de canais ---------- */
+async function mid2Hub(){
+  if(typeof cdkPara==='function') cdkPara();
+  const root = document.getElementById('midia-root');
+  let h = `<div class="ph" style="margin-bottom:14px"><div class="ic" style="background:#FBEAE8;color:#C0392B"><i class="ti ti-share"></i></div>
+    <div><h1>Mídia</h1><p>Seus canais. Clique em um para trabalhar nele.</p></div></div>`;
+  h += `<div class="mgrid">`;
+  MID2_REG.canais.forEach(c=>{
+    const pi = platInfo(c.plataforma);
+    h += `<div class="ocard" onclick="mid2Abrir('${esc(c.id)}')">
+      <div class="oh"><div class="oi" style="background:${pi.cor}1A;color:${pi.cor}"><i class="ti ${pi.ic}"></i></div>
+        <div style="flex:1;min-width:0"><b style="display:block;font-size:14px">${esc(c.nome)}</b>
+          <span class="tt">${esc(c.plataforma)}</span></div>
+        <span class="st s-nt" id="m2-st-${esc(c.id)}">verificando…</span></div>
+      <div class="ob">
+        <div class="tt" style="margin-bottom:8px">${esc(c.desc||'')}</div>
+        <div id="m2-ct-${esc(c.id)}"></div>
+        <div style="border-top:1px solid var(--bg3);margin-top:8px;padding-top:8px;text-align:right">
+          <span class="tt" style="color:var(--green)">Abrir canal <i class="ti ti-chevron-right"></i></span></div>
+      </div></div>`;
+  });
+  h += `<div class="ocard" style="border-style:dashed;cursor:default;box-shadow:none">
+      <div class="oh"><div class="oi" style="background:var(--bg3);color:var(--text2)"><i class="ti ti-plus"></i></div>
+        <div><b style="display:block;font-size:13.5px">Próximo canal</b>
+        <span class="tt">Instagram, TikTok, Kwai, X, Bilibili…</span></div></div>
+      <div class="ob"><div class="tt">Os canais entram aqui um de cada vez, cada um no seu modelo, como o Canal Dark.</div></div></div>`;
+  h += `</div>
+    <div style="margin-top:22px;text-align:right"><button class="btn xs gh" onclick="mid2Legado()">
+      <i class="ti ti-history"></i>Módulo anterior (arquivado)</button></div>`;
+  root.innerHTML = h;
+  mid2Resumos();
+}
+
+/* os números do Canal Dark vêm da ponte; sem a ponte o cartão avisa, sem travar a tela */
+async function mid2Resumos(){
+  const st = document.getElementById('m2-st-canaldark'), ct = document.getElementById('m2-ct-canaldark');
+  if(!st || !ct) return;
+  try{
+    const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 2500);
+    const s = await (await fetch(CDK_URL+'/saude', {cache:'no-store', signal:ctl.signal})).json();
+    const canal = s.atual || (s.canais && s.canais[0] && s.canais[0].id) || '';
+    const l = canal ? await (await fetch(CDK_URL+'/videos?canal='+encodeURIComponent(canal), {cache:'no-store', signal:ctl.signal})).json() : {videos:[]};
+    clearTimeout(t);
+    const v = l.videos || [], n = k => v.filter(x=>x.status===k).length;
+    if(!document.getElementById('m2-st-canaldark')) return;
+    st.className = 'st s-ok'; st.textContent = 'Ponte ligada';
+    const lin = (nome,val,cor) => `<div class="row"><span>${nome}</span><b${cor?` style="color:${cor}"`:''}>${val}</b></div>`;
+    ct.innerHTML = lin('Vídeos', v.length) + lin('Esperando OK', n('ok'), n('ok')?'#C28A00':'') +
+      lin('Produzindo', n('produzindo')+n('imagens')) + lin('Agendados', n('agendado')) +
+      lin('No ar', n('noar'), '#1F7A44') + (n('parado')?lin('Parados', n('parado'), '#C0392B'):'');
+  }catch(e){
+    if(!document.getElementById('m2-st-canaldark')) return;
+    st.className = 'st s-nt'; st.textContent = 'Ponte desligada';
+    ct.innerHTML = `<div class="tt"><i class="ti ti-plug"></i> Para ver os vídeos, abra o <span class="mono">INICIAR_PONTE.bat</span> da pasta canal-dark-ponte.</div>`;
+  }
+}
+
+/* ---------- a página de um canal ---------- */
+async function mid2Canal(){
+  const root = document.getElementById('midia-root');
+  const c = MID2_REG.canais.find(x=>x.id===MID2.canal) || MID2_REG.canais[0];
+  const pi = platInfo(c.plataforma);
+  if(MID2.aba!=='videos' && typeof cdkPara==='function') cdkPara();
+  const abas = MID2_ABAS.map(a=>`<button class="chip${a.id===MID2.aba?' on':''}" style="margin:0 4px 0 0${a.id===MID2.aba?';background:var(--green);color:#fff':''}"
+      onclick="mid2Aba('${a.id}')"><i class="ti ${a.ic}"></i> ${esc(a.nome)}</button>`).join('');
+  root.innerHTML = `<div class="ph" style="margin-bottom:10px">
+      <button class="btn sm gh" onclick="midiaEntrar()" title="Voltar para os canais"><i class="ti ti-arrow-left"></i>Canais</button>
+      <div class="ic" style="background:${pi.cor}1A;color:${pi.cor};margin-left:8px"><i class="ti ${pi.ic}"></i></div>
+      <div><h1>${esc(c.nome)}</h1><p>${esc(c.plataforma)}</p></div></div>
+    <div style="margin-bottom:12px">${abas}</div><div id="mid-body"></div>`;
+  if(MID2.aba==='videos') await midTabVideos([],[]);
+  if(MID2.aba==='cenas')  await c3Tab();
+  if(MID2.aba==='redes')  await midTabCentral();
 }
 /* =========================================================================
    INICIALIZAÇÃO
