@@ -908,7 +908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.50';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.51';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -28005,7 +28005,16 @@ const MID2_SEMENTE = [
     motor:'postagem' },
   { id:'tiktok', plataforma:'TikTok', nome:'TikTok',
     desc:'Vídeos enviados pela Postagem Automática como rascunho: você publica pelo app do celular. O que está pronto, o que já saiu e as regras da conta.',
-    motor:'postagem' }
+    motor:'postagem' },
+  { id:'facebook', plataforma:'Facebook', nome:'Facebook Reels',
+    desc:'Reels e vídeo na Página do Facebook: o que está pronto para enviar, o que já saiu e as regras da conta.',
+    motor:'manual' },
+  { id:'kwai', plataforma:'Kwai', nome:'Kwai',
+    desc:'Sem API aberta de postagem: o JeV deixa o vídeo e o texto prontos, você envia pelo aplicativo e registra aqui.',
+    motor:'manual' },
+  { id:'x', plataforma:'X (Twitter)', nome:'X (Twitter)',
+    desc:'Vídeo e texto para o X: kit pronto para colar, registro do que saiu e o custo da API se um dia automatizar.',
+    motor:'manual' }
 ];
 /* cada tipo de canal tem as suas abas; o id da aba é único no módulo todo */
 const MID2_ABAS_POR_MOTOR = {
@@ -28020,7 +28029,12 @@ const MID2_ABAS_POR_MOTOR = {
     { id:'igconta',  nome:'Conta e regras', ic:'ti-info-circle', tab:'igc' }
   ]
 };
-const MID2_ABAS = [].concat(MID2_ABAS_POR_MOTOR.canaldark, MID2_ABAS_POR_MOTOR.postagem);
+MID2_ABAS_POR_MOTOR.manual = [
+  { id:'mpostar', nome:'Para enviar',    ic:'ti-send',  tab:'mp' },
+  { id:'igpub',   nome:'Publicadas',     ic:'ti-list-check', tab:'igl' },
+  { id:'igconta', nome:'Conta e regras', ic:'ti-info-circle', tab:'igc' }
+];
+const MID2_ABAS = [].concat(MID2_ABAS_POR_MOTOR.canaldark, MID2_ABAS_POR_MOTOR.postagem, [MID2_ABAS_POR_MOTOR.manual[0]]);
 
 async function mid2Carregar(){
   const reg = (await dbGetAll('config')).find(x=>x.chave==='midia_canais');
@@ -28082,20 +28096,22 @@ async function mid2Hub(){
     h += `<div class="ocard" onclick="mid2Abrir('${esc(c.id)}')">
       <div class="oh"><div class="oi" style="background:${pi.cor}1A;color:${pi.cor}"><i class="ti ${pi.ic}"></i></div>
         <div style="flex:1;min-width:0"><b style="display:block;font-size:14px">${esc(c.nome)}</b>
-          <span class="tt">${esc(c.plataforma)}</span></div>
+          <span class="tt" style="display:block">${esc(c.plataforma)}</span>
+          <span class="tt mono" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="E-mail da conta">${c.email ? '@ '+esc(c.email) : '<i>e-mail não informado</i>'}</span></div>
         <span class="st s-nt" id="m2-st-${esc(c.id)}">verificando…</span></div>
       <div class="ob">
         <div class="tt" style="margin-bottom:8px">${esc(c.desc||'')}</div>
         <div id="m2-ct-${esc(c.id)}"></div>
         <div style="border-top:1px solid var(--bg3);margin-top:8px;padding-top:8px;text-align:right">
+          <button class="btn xs gh" style="float:left" onclick="event.stopPropagation();mid2Editar('${esc(c.id)}')"><i class="ti ti-edit"></i>Editar</button>
           <span class="tt" style="color:var(--green)">Abrir canal <i class="ti ti-chevron-right"></i></span></div>
       </div></div>`;
   });
-  h += `<div class="ocard" style="border-style:dashed;cursor:default;box-shadow:none">
+  h += `<div class="ocard" style="border-style:dashed;box-shadow:none" onclick="mid2Editar('')">
       <div class="oh"><div class="oi" style="background:var(--bg3);color:var(--text2)"><i class="ti ti-plus"></i></div>
-        <div><b style="display:block;font-size:13.5px">Próximo canal</b>
-        <span class="tt">Kwai, X, Bilibili…</span></div></div>
-      <div class="ob"><div class="tt">Os canais entram aqui um de cada vez, cada um no seu modelo, como o Canal Dark.</div></div></div>`;
+        <div><b style="display:block;font-size:13.5px">Adicionar canal</b>
+        <span class="tt">Outra conta de Instagram, TikTok, Facebook, Kwai ou X</span></div></div>
+      <div class="ob"><div class="tt">Cada conta é um canal, com o seu e-mail. Pode ter várias da mesma rede.</div></div></div>`;
   h += `</div>
     <div style="margin-top:22px;text-align:right"><button class="btn xs gh" onclick="mid2Legado()">
       <i class="ti ti-history"></i>Módulo anterior (arquivado)</button></div>`;
@@ -28134,19 +28150,65 @@ async function mid2Resumos(){
   const nSh = v ? v.reduce((s,x)=>s+(x.shorts||[]).length,0) : null;
   const pubsTodas = await dbGetAll('publicacoes');
   const lim = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
-  Object.keys(MID2_REDES).forEach(id=>{
-    const R = MID2_REDES[id];
-    const si = document.getElementById('m2-st-'+id), ci = document.getElementById('m2-ct-'+id);
+  MID2_REG.canais.forEach(c=>{
+    const R = mid2RedeDe(c); if(!R) return;
+    const si = document.getElementById('m2-st-'+c.id), ci = document.getElementById('m2-ct-'+c.id);
     if(!si || !ci) return;
-    const pubs = pubsTodas.filter(p=>p.plataforma===R.pid);
+    const pubs = mid2PubsDoCanal(c, pubsTodas);
     const recentes = pubs.filter(p=>String(p.dtPub||'')>=lim).length;
-    si.className = 'st s-ok'; si.textContent = R.rascunho ? 'Rascunho' : 'Conectado';
-    ci.innerHTML = lin('Motor', 'Postagem Automática') +
+    si.className = R.manual ? 'st s-nt' : 'st s-ok'; si.textContent = R.manual ? 'Manual' : (R.rascunho ? 'Rascunho' : 'Conectado');
+    ci.innerHTML = lin('Motor', R.manual ? R.motor : 'Postagem Automática') +
       (R.rascunho ? lin('Modo', 'Rascunho (publica no celular)', '#C28A00') : '') +
       lin('Registrados como publicados', pubs.length) +
       lin('Nos últimos 30 dias', recentes) +
       lin('Shorts do Canal Dark prontos', nSh==null ? '—' : nSh) +
       (R.rascunho ? '' : lin('Token vence em', '28/01/2027', '#C28A00'));
+  });
+}
+
+/* ---------- criar e editar canais (nome, e-mail da conta, rede) ---------- */
+const MID2_REDES_NOVAS = [
+  { k:'instagram', plataforma:'Instagram',   nome:'Instagram Reels', motor:'postagem' },
+  { k:'tiktok',    plataforma:'TikTok',      nome:'TikTok',          motor:'postagem' },
+  { k:'facebook',  plataforma:'Facebook',    nome:'Facebook Reels',  motor:'manual' },
+  { k:'kwai',      plataforma:'Kwai',        nome:'Kwai',            motor:'manual' },
+  { k:'x',         plataforma:'X (Twitter)', nome:'X (Twitter)',     motor:'manual' }
+];
+function mid2Editar(id){
+  const c = id ? MID2_REG.canais.find(x=>x.id===id) : null;
+  if(id && !c) return;
+  const semente = !!c && MID2_SEMENTE.some(x=>x.id===c.id);
+  const rede = c ? '' : `<div class="fg"><label>Rede</label><select id="mc-rede">${MID2_REDES_NOVAS.map(r=>`<option value="${r.k}">${esc(r.plataforma)}</option>`).join('')}</select></div>`;
+  modal(c ? 'Editar canal' : 'Adicionar canal', 'ti-edit', `${rede}
+    <div class="fg"><label>Nome do canal</label><input id="mc-nome" value="${esc(c?c.nome:'')}" placeholder="Ex.: Instagram da loja"></div>
+    <div class="fg"><label>E-mail da conta</label><input id="mc-email" type="email" value="${esc(c?c.email||'':'')}" placeholder="conta@exemplo.com"></div>
+    <div class="tt">O e-mail serve para você saber de qual conta é cada canal. Nenhuma senha é guardada aqui.</div>`,
+    `${c && !semente ? `<button class="btn gh" style="margin-right:auto;color:#C0392B" onclick="mid2Remover('${esc(c.id)}')"><i class="ti ti-x"></i>Remover canal</button>` : ''}
+     <button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
+     <button class="btn gn" onclick="mid2Salvar('${c?esc(c.id):''}')">Salvar</button>`, 'sm');
+}
+async function mid2Salvar(id){
+  const nome = val('mc-nome').trim(), email = val('mc-email').trim();
+  if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('Esse e-mail parece incompleto.','aw'); return; }
+  await mid2Carregar();
+  if(id){
+    const c = MID2_REG.canais.find(x=>x.id===id); if(!c) return;
+    if(nome) c.nome = nome; c.email = email;
+  }else{
+    const r = MID2_REDES_NOVAS.find(x=>x.k===val('mc-rede')) || MID2_REDES_NOVAS[0];
+    MID2_REG.canais.push({ id:r.k+'-'+Date.now().toString(36), rede:r.k, plataforma:r.plataforma, nome:nome||r.nome, email,
+      desc:'Outra conta de '+r.plataforma+', no mesmo modelo dos outros canais.', motor:r.motor });
+  }
+  await dbPut('config', { id:MID2_REG.id, chave:'midia_canais', canais:MID2_REG.canais });
+  closeModal('mk-form'); toast(id ? 'Canal atualizado.' : 'Canal adicionado.','ag'); midiaRender();
+}
+function mid2Remover(id){
+  closeModal('mk-form');
+  confirmar('Remover canal','O canal sai da lista. Os vídeos já registrados como publicados continuam no JeV e nada é apagado na rede.', async()=>{
+    MID2_REG.canais = MID2_REG.canais.filter(x=>x.id!==id);
+    await dbPut('config', { id:MID2_REG.id, chave:'midia_canais', canais:MID2_REG.canais });
+    if(MID2.canal===id){ MID2.tela = 'hub'; }
+    toast('Canal removido.','aw'); midiaRender();
   });
 }
 
@@ -28163,12 +28225,14 @@ async function mid2Canal(){
   root.innerHTML = `<div class="ph" style="margin-bottom:10px">
       <button class="btn sm gh" onclick="midiaEntrar()" title="Voltar para os canais"><i class="ti ti-arrow-left"></i>Canais</button>
       <div class="ic" style="background:${pi.cor}1A;color:${pi.cor};margin-left:8px"><i class="ti ${pi.ic}"></i></div>
-      <div><h1>${esc(c.nome)}</h1><p>${esc(c.plataforma)}</p></div></div>
+      <div style="flex:1"><h1>${esc(c.nome)}</h1><p>${esc(c.plataforma)}${c.email ? ' · '+esc(c.email) : ' · e-mail não informado'}</p></div>
+      <button class="btn sm gh" onclick="mid2Editar('${esc(c.id)}')"><i class="ti ti-edit"></i>Editar</button></div>
     <div style="margin-bottom:12px">${abas}</div><div id="mid-body"></div>`;
   if(MID2.aba==='videos') await midTabVideos([],[]);
   if(MID2.aba==='cenas')  await c3Tab();
   if(MID2.aba==='redes')  await midTabCentral();
   if(MID2.aba==='igpostar') await mid2IgPostar();
+  if(MID2.aba==='mpostar')  await mid2ManPostar();
   if(MID2.aba==='igpub')    await mid2IgPublicadas();
   if(MID2.aba==='igconta')  await mid2IgConta();
 }
@@ -28183,9 +28247,21 @@ function abasDoCanalOK(c){ return (MID2_ABAS_POR_MOTOR[c.motor]||[]).some(a=>a.i
    ========================================================================= */
 const MID2_REDES = {
   instagram:{ pid:'ig', cmd:'instagram', cen:'ig', nome:'Instagram', icone:'ti-brand-instagram', url:'https://www.instagram.com', rascunho:false },
+  facebook: { pid:'fb',   cmd:'', cen:'fb',   nome:'Facebook', icone:'ti-brand-facebook', url:'https://business.facebook.com/latest/reels_composer', manual:true, motor:'Manual (ou Central de Canais)' },
+  kwai:     { pid:'kwai', cmd:'', cen:'kwai', nome:'Kwai',     icone:'ti-video',          url:'https://www.kwai.com/creators', manual:true, motor:'Manual (pelo aplicativo)' },
+  x:        { pid:'x',    cmd:'', cen:'x',    nome:'X',        icone:'ti-brand-x',        url:'https://x.com/compose/post', manual:true, motor:'Manual (pelo site ou app)' },
   tiktok:   { pid:'tt', cmd:'tiktok',    cen:'tt', nome:'TikTok',    icone:'ti-brand-tiktok',    url:'https://www.tiktok.com/tiktokstudio/upload', rascunho:true }
 };
-function mid2Rede(){ return MID2_REDES[MID2.canal] || MID2_REDES.instagram; }
+function mid2RedeKey(c){ return (c && (c.rede || (MID2_REDES[c.id] ? c.id : ''))) || ''; }
+function mid2RedeDe(c){ return MID2_REDES[mid2RedeKey(c)] || null; }
+function mid2CanalAtual(){ return MID2_REG.canais.find(x=>x.id===MID2.canal) || null; }
+function mid2Rede(){ return mid2RedeDe(mid2CanalAtual()) || MID2_REDES.instagram; }
+/* vários canais da mesma rede: o registro novo leva o id do canal; o antigo (sem id) fica com o primeiro canal da rede */
+function mid2PubsDoCanal(c, pubs){
+  const R = mid2RedeDe(c); if(!R) return [];
+  const primeiro = MID2_REG.canais.find(x=>mid2RedeKey(x)===mid2RedeKey(c));
+  return pubs.filter(p=>p.plataforma===R.pid && (p.canalId ? p.canalId===c.id : !!primeiro && primeiro.id===c.id));
+}
 const IG_PS = s => "'" + String(s==null?'':s).replace(/'/g,"''") + "'";
 async function igCopiar(t){
   try{ await navigator.clipboard.writeText(t); toast('Comando copiado.','ag'); }
@@ -28272,10 +28348,79 @@ function igMontar(){
   }
 }
 
+/* ---------- canais manuais (Facebook, Kwai, X): kit pronto para enviar ---------- */
+async function mid2ManPostar(){
+  const R = mid2Rede();
+  const body = document.getElementById('mid-body');
+  await cdkCarregar();
+  const sh = []; (CDK.videos||[]).forEach(v=>(v.shorts||[]).forEach(s=>sh.push({v,s})));
+  const dica = {
+    fb:'Abra o Meta Business Suite, escolha Reel, envie o MP4 e cole o texto. A Página precisa ser a sua.',
+    kwai:'Envie pelo aplicativo do Kwai no celular: passe o MP4 para o aparelho, abra o app, toque em + e cole o texto.',
+    x:'Vídeo de mais de 140 segundos é recusado em contas sem a permissão específica. Link no texto reduz o alcance; ponha o link no primeiro comentário se quiser.'
+  }[R.pid] || '';
+  let h = `<div class="card"><div class="hd"><i class="ti ti-video"></i>Shorts do Canal Dark prontos para o ${R.nome}
+      <span class="sp"></span><button class="btn sm gh" onclick="midiaRender()"><i class="ti ti-refresh"></i>Atualizar</button></div><div class="bd">`;
+  if(CDK.off){
+    h += `<div class="al aw"><i class="ti ti-plug"></i><div><b>A ponte do Canal Dark não está ligada.</b><br>Abra o <span class="mono">INICIAR_PONTE.bat</span> da pasta canal-dark-ponte para ver os Shorts aqui. Enquanto isso, preencha o kit abaixo à mão.</div></div>`;
+  }else if(!sh.length){
+    h += `<div class="empty"><i class="ti ti-video-off"></i><b>Nenhum short pronto</b>Quando o Canal Dark terminar um vídeo com shorts, eles aparecem aqui.</div>`;
+  }else{
+    h += `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px">` +
+      sh.map(({v,s})=>`<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2)">
+        ${s.capa?`<img src="${cdkArq(v,s.capa)}" style="width:100%;aspect-ratio:9/16;object-fit:cover;display:block;max-height:260px" loading="lazy">`:'<div style="height:120px;background:var(--bg3)"></div>'}
+        <div style="padding:8px 10px"><b style="font-size:12.5px;display:block;margin-bottom:6px">${esc((s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,''))}</b>
+          <button class="btn xs gh" onclick="manUsaShort('${esc(v.canal)}','${esc(v.id)}','${esc(s.id)}')"><i class="ti ti-copy"></i>Usar no kit</button></div></div>`).join('') + `</div>`;
+  }
+  h += `</div></div>`;
+  h += `<div class="card"><div class="hd"><i class="ti ti-send"></i>Kit para enviar ao ${R.nome}</div><div class="bd">
+    <div class="fg"><label>Arquivo do vídeo (MP4)</label><input id="mn-arq" placeholder="C:\\JeV\\videos\\meu-video.mp4" oninput="manMontar()"></div>
+    <div class="fg"><label>Texto da publicação</label><textarea id="mn-leg" rows="3" style="width:100%;box-sizing:border-box" oninput="manMontar()"></textarea></div>
+    <div class="tt" id="mn-info" style="margin:4px 0 8px"></div>
+    ${dica?`<div class="al ai" style="padding:8px 11px;margin-bottom:8px"><i class="ti ti-info-circle"></i><div>${esc(dica)}</div></div>`:''}
+    <div class="brow" style="flex-wrap:wrap">
+      <button class="btn gh sm" onclick="manCopia('mn-leg','Texto copiado.')"><i class="ti ti-copy"></i>Copiar texto</button>
+      <button class="btn gh sm" onclick="manCopia('mn-arq','Caminho copiado.')"><i class="ti ti-copy"></i>Copiar caminho do vídeo</button>
+      <a class="btn gn sm" href="${esc(R.url)}" target="_blank" rel="noopener" onclick="abrirFora && abrirFora(this.href); return false"><i class="ti ti-external-link"></i>Abrir o ${R.nome}</a>
+      <button class="btn sm" onclick="manMarcar()"><i class="ti ti-check"></i>Marcar como publicado</button></div>
+  </div></div>`;
+  body.innerHTML = h;
+  manMontar();
+}
+function manUsaShort(canal,id,sid){
+  const v = (CDK.videos||[]).find(x=>x.canal===canal&&x.id===id); if(!v) return;
+  const s = (v.shorts||[]).find(x=>x.id===sid); if(!s) return;
+  const a = document.getElementById('mn-arq'), l = document.getElementById('mn-leg');
+  if(a) a.value = s.caminho || '';
+  if(l) l.value = (s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,'').trim();
+  manMontar(); if(l) l.scrollIntoView({block:'center'});
+}
+function manMontar(){
+  const a = document.getElementById('mn-arq'), l = document.getElementById('mn-leg'), i = document.getElementById('mn-info');
+  if(!i) return;
+  const av = [];
+  if(!a || !a.value.trim()) av.push('falta o caminho do vídeo'); else if(!/\.mp4$/i.test(a.value.trim())) av.push('o arquivo precisa terminar em .mp4');
+  if(!l || !l.value.trim()) av.push('falta o texto');
+  i.textContent = av.length ? 'Antes de enviar: ' + av.join('; ') + '.' : 'Kit pronto. Copie, abra a rede e envie.';
+}
+async function manCopia(id, msg){
+  const e = document.getElementById(id); if(!e || !e.value.trim()){ toast('Nada para copiar.','aw'); return; }
+  try{ await navigator.clipboard.writeText(e.value); toast(msg,'ag'); }catch(x){ toast('Não consegui copiar. Selecione o texto e use Ctrl+C.','aw'); }
+}
+async function manMarcar(){
+  const R = mid2Rede(), l = document.getElementById('mn-leg'), a = document.getElementById('mn-arq');
+  const tit = l ? l.value.trim() : '';
+  if(!tit){ toast('Escreva o texto antes de marcar como publicado.','aw'); return; }
+  await dbAdd('publicacoes', {roteiroId:0, origem:'midia', produto:'', plataforma:R.pid, titulo:tit, tituloPlat:tit,
+    texto:tit, arquivo:a?a.value.trim():'', canalId:MID2.canal, dtPub:hoje(), views:0, receita:0});
+  toast(R.nome+' marcado como publicado.','ag');
+  mid2Aba('igpub');
+}
+
 async function mid2IgPublicadas(){
   const R = mid2Rede();
   const body = document.getElementById('mid-body');
-  const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma===R.pid)
+  const pubs = mid2PubsDoCanal(mid2CanalAtual(), await dbGetAll('publicacoes'))
     .sort((a,b)=>String(b.dtPub||'').localeCompare(String(a.dtPub||'')));
   if(!pubs.length){
     body.innerHTML = `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-list-check"></i><b>Nada registrado ainda</b>
@@ -28301,22 +28446,24 @@ async function mid2IgConta(){
   const cmd = (t,c) => `<div class="brow" style="margin-top:6px"><button class="btn gh sm" onclick="igCopiar(${esc(JSON.stringify(c))})"><i class="ti ti-copy"></i>${esc(t)}</button></div>`;
   body.innerHTML = `<div class="card"><div class="hd"><i class="ti ${R.icone}"></i>Conta e regras
       <span class="sp"></span><a class="btn sm gh" href="${esc(r.url||R.url)}" target="_blank" rel="noopener" onclick="abrirFora && abrirFora(this.href); return false"><i class="ti ti-external-link"></i>Abrir o ${R.nome}</a></div><div class="bd">
-      <div class="al ai" style="margin-bottom:12px"><i class="ti ti-info-circle"></i><div>${R.rascunho
+      <div class="al ai" style="margin-bottom:12px"><i class="ti ti-info-circle"></i><div>${R.manual
+        ? `<b>Sem envio automático por aqui.</b> O JeV prepara o vídeo e o texto, você envia pela própria rede e marca como publicado na aba Publicadas.${R.pid==='fb'?' A Central de Canais também publica na Página do Facebook, se você conectar a Página lá (aba Publicar nas redes do Canal Dark).':''}`
+        : R.rascunho
         ? `<b>Situação anotada em 29/11/2026:</b> conta @juvenilwork conectada à Postagem Automática em <b>modo rascunho</b> (app próprio no modo Sandbox do TikTok),
         rotina ligada. O vídeo chega ao app do celular e você publica por lá.`
         : `<b>Situação anotada em 29/11/2026:</b> conta profissional ligada a uma Página do Facebook,
         conectada à Postagem Automática (app da Meta "Juvenil Work Postagem"), rotina de 15 minutos ligada e fila vazia.`}
-        O JeV não consegue consultar isso sozinho: para ver o estado de agora, use "Ver status" abaixo.</div></div>
+        ${R.manual?'':' O JeV não consegue consultar isso sozinho: para ver o estado de agora, use "Ver status" abaixo.'}</div></div>
       ${bloco('ti-cash','Monetização',r.monet)}
       ${bloco('ti-plug','Como se posta',r.como)}
       ${bloco('ti-receipt','Custo',r.custo)}
       ${bloco('ti-alert-triangle','Atenção',r.risco)}
       ${bloco('ti-list-check','Próximo passo',r.passo)}
-      <div style="border-top:1px solid var(--bg3);padding-top:10px"><b style="font-size:12.5px">Comandos úteis (PowerShell, na pasta da Postagem Automática)</b>
+      ${R.manual ? '' : `      <div style="border-top:1px solid var(--bg3);padding-top:10px"><b style="font-size:12.5px">Comandos úteis (PowerShell, na pasta da Postagem Automática)</b>
         <div class="brow" style="margin-top:6px;flex-wrap:wrap">
           <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat status')"><i class="ti ti-list-check"></i>Ver status</button>
           <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat fila')"><i class="ti ti-clock"></i>Ver fila</button>
-          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat desligar ${R.cmd}')"><i class="ti ti-x"></i>Desligar o ${R.nome}</button></div></div>
+          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat desligar ${R.cmd}')"><i class="ti ti-x"></i>Desligar o ${R.nome}</button></div></div>`}
     </div></div>`;
 }
 /* =========================================================================
