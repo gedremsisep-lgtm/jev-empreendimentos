@@ -908,7 +908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.48';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.49';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -27999,13 +27999,25 @@ let MID2_REG = { id:null, canais:[] };
 const MID2_SEMENTE = [
   { id:'canaldark', plataforma:'YouTube', nome:'Canal Dark',
     desc:'Vídeos feitos pelo Pipeline Canal Dark PRO: roteiro, voz, imagens, capa e publicação no YouTube.',
-    motor:'canaldark' }
+    motor:'canaldark' },
+  { id:'instagram', plataforma:'Instagram', nome:'Instagram Reels',
+    desc:'Reels enviados pela Postagem Automática: o que está pronto para postar, o que já saiu e as regras da conta.',
+    motor:'postagem' }
 ];
-const MID2_ABAS = [
-  { id:'videos', nome:'Vídeos',             ic:'ti-video',  tab:'videos' },
-  { id:'cenas',  nome:'Cenas 3D (Blender)', ic:'ti-cube',   tab:'c3d' },
-  { id:'redes',  nome:'Publicar nas redes', ic:'ti-send',   tab:'auto' }
-];
+/* cada tipo de canal tem as suas abas; o id da aba é único no módulo todo */
+const MID2_ABAS_POR_MOTOR = {
+  canaldark: [
+    { id:'videos', nome:'Vídeos',             ic:'ti-video',  tab:'videos' },
+    { id:'cenas',  nome:'Cenas 3D (Blender)', ic:'ti-cube',   tab:'c3d' },
+    { id:'redes',  nome:'Publicar nas redes', ic:'ti-send',   tab:'auto' }
+  ],
+  postagem: [
+    { id:'igpostar', nome:'Para postar',    ic:'ti-send',  tab:'igp' },
+    { id:'igpub',    nome:'Publicadas',     ic:'ti-list-check', tab:'igl' },
+    { id:'igconta',  nome:'Conta e regras', ic:'ti-info-circle', tab:'igc' }
+  ]
+};
+const MID2_ABAS = [].concat(MID2_ABAS_POR_MOTOR.canaldark, MID2_ABAS_POR_MOTOR.postagem);
 
 async function mid2Carregar(){
   const reg = (await dbGetAll('config')).find(x=>x.chave==='midia_canais');
@@ -28044,7 +28056,11 @@ async function midiaRender(){
 
 function mid2Voltar(){ MID2.legado = false; MID2.tela = 'hub'; MID_TAB = 'hub'; midiaRender(); }
 function mid2Legado(){ MID2.legado = true; MID_TAB = 'canais'; if(typeof cdkPara==='function') cdkPara(); midiaRender(); }
-function mid2Abrir(id){ MID2.canal = id; MID2.tela = 'canal'; MID2.aba = 'videos'; MID_TAB = 'videos'; midiaRender(); }
+function mid2Abrir(id){
+  const c = MID2_REG.canais.find(x=>x.id===id) || MID2_REG.canais[0];
+  const a = MID2_ABAS_POR_MOTOR[c.motor][0];
+  MID2.canal = c.id; MID2.tela = 'canal'; MID2.aba = a.id; MID_TAB = a.tab; midiaRender();
+}
 function mid2Aba(a){
   MID2.aba = a; MID2.tela = 'canal';
   MID_TAB = (MID2_ABAS.find(x=>x.id===a)||MID2_ABAS[0]).tab;
@@ -28075,7 +28091,7 @@ async function mid2Hub(){
   h += `<div class="ocard" style="border-style:dashed;cursor:default;box-shadow:none">
       <div class="oh"><div class="oi" style="background:var(--bg3);color:var(--text2)"><i class="ti ti-plus"></i></div>
         <div><b style="display:block;font-size:13.5px">Próximo canal</b>
-        <span class="tt">Instagram, TikTok, Kwai, X, Bilibili…</span></div></div>
+        <span class="tt">TikTok, Kwai, X, Bilibili…</span></div></div>
       <div class="ob"><div class="tt">Os canais entram aqui um de cada vez, cada um no seu modelo, como o Canal Dark.</div></div></div>`;
   h += `</div>
     <div style="margin-top:22px;text-align:right"><button class="btn xs gh" onclick="mid2Legado()">
@@ -28084,27 +28100,45 @@ async function mid2Hub(){
   mid2Resumos();
 }
 
-/* os números do Canal Dark vêm da ponte; sem a ponte o cartão avisa, sem travar a tela */
+/* os números vêm da ponte do Canal Dark (vídeos e shorts) e do registro de publicações do próprio JeV */
 async function mid2Resumos(){
-  const st = document.getElementById('m2-st-canaldark'), ct = document.getElementById('m2-ct-canaldark');
-  if(!st || !ct) return;
+  const lin = (nome,val,cor) => `<div class="row"><span>${nome}</span><b${cor?` style="color:${cor}"`:''}>${val}</b></div>`;
+  let v = null;
   try{
     const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 2500);
     const s = await (await fetch(CDK_URL+'/saude', {cache:'no-store', signal:ctl.signal})).json();
     const canal = s.atual || (s.canais && s.canais[0] && s.canais[0].id) || '';
     const l = canal ? await (await fetch(CDK_URL+'/videos?canal='+encodeURIComponent(canal), {cache:'no-store', signal:ctl.signal})).json() : {videos:[]};
-    clearTimeout(t);
-    const v = l.videos || [], n = k => v.filter(x=>x.status===k).length;
-    if(!document.getElementById('m2-st-canaldark')) return;
-    st.className = 'st s-ok'; st.textContent = 'Ponte ligada';
-    const lin = (nome,val,cor) => `<div class="row"><span>${nome}</span><b${cor?` style="color:${cor}"`:''}>${val}</b></div>`;
-    ct.innerHTML = lin('Vídeos', v.length) + lin('Esperando OK', n('ok'), n('ok')?'#C28A00':'') +
-      lin('Produzindo', n('produzindo')+n('imagens')) + lin('Agendados', n('agendado')) +
-      lin('No ar', n('noar'), '#1F7A44') + (n('parado')?lin('Parados', n('parado'), '#C0392B'):'');
-  }catch(e){
-    if(!document.getElementById('m2-st-canaldark')) return;
-    st.className = 'st s-nt'; st.textContent = 'Ponte desligada';
-    ct.innerHTML = `<div class="tt"><i class="ti ti-plug"></i> Para ver os vídeos, abra o <span class="mono">INICIAR_PONTE.bat</span> da pasta canal-dark-ponte.</div>`;
+    clearTimeout(t); v = l.videos || [];
+  }catch(e){ v = null; }
+
+  /* Canal Dark */
+  const st = document.getElementById('m2-st-canaldark'), ct = document.getElementById('m2-ct-canaldark');
+  if(st && ct){
+    if(v){
+      const n = k => v.filter(x=>x.status===k).length;
+      st.className = 'st s-ok'; st.textContent = 'Ponte ligada';
+      ct.innerHTML = lin('Vídeos', v.length) + lin('Esperando OK', n('ok'), n('ok')?'#C28A00':'') +
+        lin('Produzindo', n('produzindo')+n('imagens')) + lin('Agendados', n('agendado')) +
+        lin('No ar', n('noar'), '#1F7A44') + (n('parado')?lin('Parados', n('parado'), '#C0392B'):'');
+    }else{
+      st.className = 'st s-nt'; st.textContent = 'Ponte desligada';
+      ct.innerHTML = `<div class="tt"><i class="ti ti-plug"></i> Para ver os vídeos, abra o <span class="mono">INICIAR_PONTE.bat</span> da pasta canal-dark-ponte.</div>`;
+    }
+  }
+
+  /* Instagram */
+  const si = document.getElementById('m2-st-instagram'), ci = document.getElementById('m2-ct-instagram');
+  if(si && ci){
+    const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma==='ig');
+    const lim = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+    const recentes = pubs.filter(p=>String(p.dtPub||'')>=lim).length;
+    const nSh = v ? v.reduce((s,x)=>s+(x.shorts||[]).length,0) : null;
+    si.className = 'st s-ok'; si.textContent = 'Conectado';
+    ci.innerHTML = lin('Motor', 'Postagem Automática') + lin('Registrados como publicados', pubs.length) +
+      lin('Nos últimos 30 dias', recentes) +
+      lin('Shorts do Canal Dark prontos', nSh==null ? '—' : nSh) +
+      lin('Token vence em', '28/01/2027', '#C28A00');
   }
 }
 
@@ -28114,7 +28148,9 @@ async function mid2Canal(){
   const c = MID2_REG.canais.find(x=>x.id===MID2.canal) || MID2_REG.canais[0];
   const pi = platInfo(c.plataforma);
   if(MID2.aba!=='videos' && typeof cdkPara==='function') cdkPara();
-  const abas = MID2_ABAS.map(a=>`<button class="chip${a.id===MID2.aba?' on':''}" style="margin:0 4px 0 0${a.id===MID2.aba?';background:var(--green);color:#fff':''}"
+  if(!abasDoCanalOK(c)) MID2.aba = MID2_ABAS_POR_MOTOR[c.motor][0].id;
+  const abasDoCanal = MID2_ABAS_POR_MOTOR[c.motor] || MID2_ABAS_POR_MOTOR.canaldark;
+  const abas = abasDoCanal.map(a=>`<button class="chip${a.id===MID2.aba?' on':''}" style="margin:0 4px 0 0${a.id===MID2.aba?';background:var(--green);color:#fff':''}"
       onclick="mid2Aba('${a.id}')"><i class="ti ${a.ic}"></i> ${esc(a.nome)}</button>`).join('');
   root.innerHTML = `<div class="ph" style="margin-bottom:10px">
       <button class="btn sm gh" onclick="midiaEntrar()" title="Voltar para os canais"><i class="ti ti-arrow-left"></i>Canais</button>
@@ -28124,6 +28160,142 @@ async function mid2Canal(){
   if(MID2.aba==='videos') await midTabVideos([],[]);
   if(MID2.aba==='cenas')  await c3Tab();
   if(MID2.aba==='redes')  await midTabCentral();
+  if(MID2.aba==='igpostar') await mid2IgPostar();
+  if(MID2.aba==='igpub')    await mid2IgPublicadas();
+  if(MID2.aba==='igconta')  await mid2IgConta();
+}
+function abasDoCanalOK(c){ return (MID2_ABAS_POR_MOTOR[c.motor]||[]).some(a=>a.id===MID2.aba); }
+
+
+/* =========================================================================
+   CANAL INSTAGRAM (motor: Postagem Automática)
+   O JeV não guarda a chave do Instagram e não posta sozinho: quem posta é a
+   Postagem Automática, no PowerShell. Aqui ficam o que está pronto para
+   postar, o comando certo para colar e o registro do que já saiu.
+   ========================================================================= */
+const IG_PS = s => "'" + String(s==null?'':s).replace(/'/g,"''") + "'";
+async function igCopiar(t){
+  try{ await navigator.clipboard.writeText(t); toast('Comando copiado.','ag'); }
+  catch(e){ toast('Não consegui copiar. Selecione o texto e use Ctrl+C.','aw'); }
+}
+const IG_PRE = 'background:#0F1412;color:#D7F5E3;padding:11px 13px;border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:8px 0';
+
+async function mid2IgPostar(){
+  const body = document.getElementById('mid-body');
+  await cdkCarregar();
+  const sh = []; (CDK.videos||[]).forEach(v=>(v.shorts||[]).forEach(s=>sh.push({v,s})));
+  let h = '';
+
+  /* 1) shorts que o Canal Dark já produziu */
+  h += `<div class="card"><div class="hd"><i class="ti ti-video"></i>Shorts do Canal Dark prontos para o Instagram
+      <span class="sp"></span><button class="btn sm gh" onclick="midiaRender()"><i class="ti ti-refresh"></i>Atualizar</button></div><div class="bd">`;
+  if(CDK.off){
+    h += `<div class="al aw"><i class="ti ti-plug"></i><div><b>A ponte do Canal Dark não está ligada.</b><br>
+      Abra o <span class="mono">INICIAR_PONTE.bat</span> da pasta canal-dark-ponte para ver os Shorts aqui.
+      Enquanto isso, use o comando para qualquer vídeo, logo abaixo.</div></div>`;
+  }else if(!sh.length){
+    h += `<div class="empty"><i class="ti ti-video-off"></i><b>Nenhum short pronto</b>Quando o Canal Dark terminar um vídeo com shorts, eles aparecem aqui.</div>`;
+  }else{
+    h += `<div class="tt" style="margin-bottom:8px">Copie o comando, troque a data e cole no PowerShell da Postagem Automática. Nada é enviado daqui.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px">` +
+      sh.map(({v,s})=>`<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2)">
+        ${s.capa?`<img src="${cdkArq(v,s.capa)}" style="width:100%;aspect-ratio:9/16;object-fit:cover;display:block;max-height:260px" loading="lazy">`:'<div style="height:120px;background:var(--bg3)"></div>'}
+        <div style="padding:8px 10px"><b style="font-size:12.5px;display:block;margin-bottom:6px">${esc((s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,''))}</b>
+          <button class="btn xs gh" onclick="igCopiaShort('${esc(v.canal)}','${esc(v.id)}','${esc(s.id)}')"><i class="ti ti-copy"></i>Comando para o Instagram</button></div></div>`).join('') + `</div>`;
+  }
+  h += `</div></div>`;
+
+  /* 2) comando para qualquer vídeo */
+  h += `<div class="card"><div class="hd"><i class="ti ti-send"></i>Mandar qualquer vídeo para o Instagram</div><div class="bd">
+    <div class="fr3">
+      <div class="fg" style="grid-column:span 2"><label>Caminho do vídeo (MP4)</label>
+        <input id="ig-arq" placeholder="C:\\JeV\\videos\\meu-video.mp4" oninput="igMontar()"></div>
+      <div class="fg"><label>Quando</label><select id="ig-modo" onchange="igMontar()">
+        <option value="agendar">Agendar</option><option value="agora">Postar agora</option></select></div>
+    </div>
+    <div class="fr3">
+      <div class="fg" style="grid-column:span 2"><label>Legenda (quebras de linha viram espaço)</label>
+        <textarea id="ig-leg" rows="3" style="width:100%;box-sizing:border-box" oninput="igMontar()"></textarea></div>
+      <div class="fg" id="ig-quando-box"><label>Data e hora</label><input type="datetime-local" id="ig-quando" onchange="igMontar()"></div>
+    </div>
+    <div id="ig-aviso"></div>
+    <pre id="ig-cmd" style="${IG_PRE}"></pre>
+    <div class="brow"><button class="btn gn sm" onclick="igCopiar(document.getElementById('ig-cmd').textContent)"><i class="ti ti-copy"></i>Copiar comando</button></div>
+  </div></div>`;
+  body.innerHTML = h;
+  igMontar();
+}
+
+function igCopiaShort(canal,id,sid){
+  const v = (CDK.videos||[]).find(x=>x.canal===canal&&x.id===id); if(!v) return;
+  const s = (v.shorts||[]).find(x=>x.id===sid); if(!s) return;
+  const leg = (s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,'').trim();
+  igCopiar(`.\\postar.bat agendar ${IG_PS(s.caminho)} --legenda ${IG_PS(leg)} --redes instagram --quando 'AAAA-MM-DD HH:MM'`);
+}
+
+function igMontar(){
+  const val2 = id => { const e=document.getElementById(id); return e ? e.value : ''; };
+  const arq = val2('ig-arq').trim(), modo = val2('ig-modo') || 'agendar';
+  const leg = val2('ig-leg').replace(/\s*\r?\n\s*/g,' ').trim(), quando = val2('ig-quando').replace('T',' ');
+  const box = document.getElementById('ig-quando-box'); if(box) box.style.display = modo==='agendar' ? '' : 'none';
+  const av = [];
+  if(!arq) av.push('Falta o caminho do vídeo.'); else if(!/\.mp4$/i.test(arq)) av.push('A Postagem Automática posta MP4. O arquivo precisa terminar em .mp4.');
+  if(modo==='agendar' && !quando) av.push('Escolha a data e a hora.');
+  let cmd = '.\\postar.bat ' + modo + ' ' + IG_PS(arq || 'C:\\caminho\\video.mp4');
+  if(leg) cmd += ' --legenda ' + IG_PS(leg);
+  cmd += ' --redes instagram';
+  if(modo==='agendar') cmd += ' --quando ' + IG_PS(quando || 'AAAA-MM-DD HH:MM');
+  const alvo = document.getElementById('ig-cmd'); if(alvo) alvo.textContent = cmd;
+  const a = document.getElementById('ig-aviso');
+  if(a){
+    let t = '';
+    if(modo==='agora') t += `<div class="al aw" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div><b>Postar agora publica de verdade</b> no Instagram assim que você executar o comando.</div></div>`;
+    if(av.length) t += `<div class="al ae" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div>${av.map(esc).join('<br>')}</div></div>`;
+    a.innerHTML = t;
+  }
+}
+
+async function mid2IgPublicadas(){
+  const body = document.getElementById('mid-body');
+  const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma==='ig')
+    .sort((a,b)=>String(b.dtPub||'').localeCompare(String(a.dtPub||'')));
+  if(!pubs.length){
+    body.innerHTML = `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-list-check"></i><b>Nada registrado ainda</b>
+      Os Reels que você marcar como publicados no JeV (Garimpo, Pauta, Publicar um vídeo) aparecem aqui, com data e resultado.
+      O que a Postagem Automática envia sozinha fica na fila dela: use <span class="mono">.\\postar.bat fila</span>.</div></div></div>`;
+    return;
+  }
+  const tv = pubs.reduce((s,p)=>s+num(p.views),0), tr = pubs.reduce((s,p)=>s+num(p.receita)+num(p.comissao),0);
+  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ti-list-check"></i>Publicadas no Instagram
+      <span class="sp"></span><span class="tt">${pubs.length} Reel(s) · ${tv.toLocaleString('pt-BR')} views · ${moeda(tr)}</span></div>
+    <div class="bd"><table><thead><tr><th>Data</th><th>Título</th><th>Origem</th><th style="text-align:right">Views</th><th style="text-align:right">Vendas</th></tr></thead><tbody>
+    ${pubs.map(p=>`<tr><td>${esc(p.dtPub||'')}</td><td>${esc(p.tituloPlat||p.titulo||p.produto||'')}</td>
+      <td class="tt">${esc(p.origem||'pauta')}</td><td style="text-align:right">${num(p.views).toLocaleString('pt-BR')}</td>
+      <td style="text-align:right">${num(p.vendas)||0}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+async function mid2IgConta(){
+  const body = document.getElementById('mid-body');
+  const r = (typeof CEN_REDES!=='undefined' && CEN_REDES.find(x=>x.id==='ig')) || {};
+  const bloco = (ic,t,txt) => txt ? `<div style="margin-bottom:11px"><b style="font-size:12.5px"><i class="ti ${ic}"></i> ${t}</b>
+    <div class="tt" style="margin-top:3px;line-height:1.5">${esc(txt)}</div></div>` : '';
+  const cmd = (t,c) => `<div class="brow" style="margin-top:6px"><button class="btn gh sm" onclick="igCopiar(${esc(JSON.stringify(c))})"><i class="ti ti-copy"></i>${esc(t)}</button></div>`;
+  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ti-brand-instagram"></i>Conta e regras
+      <span class="sp"></span><a class="btn sm gh" href="${esc(r.url||'https://www.instagram.com')}" target="_blank" rel="noopener" onclick="abrirFora && abrirFora(this.href); return false"><i class="ti ti-external-link"></i>Abrir o Instagram</a></div><div class="bd">
+      <div class="al ai" style="margin-bottom:12px"><i class="ti ti-info-circle"></i><div><b>Situação anotada em 29/11/2026:</b> conta profissional ligada a uma Página do Facebook,
+        conectada à Postagem Automática (app da Meta "Juvenil Work Postagem"), rotina de 15 minutos ligada e fila vazia.
+        O JeV não consegue consultar isso sozinho: para ver o estado de agora, use "Ver status" abaixo.</div></div>
+      ${bloco('ti-cash','Monetização',r.monet)}
+      ${bloco('ti-plug','Como se posta',r.como)}
+      ${bloco('ti-receipt','Custo',r.custo)}
+      ${bloco('ti-alert-triangle','Atenção',r.risco)}
+      ${bloco('ti-list-check','Próximo passo',r.passo)}
+      <div style="border-top:1px solid var(--bg3);padding-top:10px"><b style="font-size:12.5px">Comandos úteis (PowerShell, na pasta da Postagem Automática)</b>
+        <div class="brow" style="margin-top:6px;flex-wrap:wrap">
+          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat status')"><i class="ti ti-list-check"></i>Ver status</button>
+          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat fila')"><i class="ti ti-clock"></i>Ver fila</button>
+          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat desligar instagram')"><i class="ti ti-x"></i>Desligar o Instagram</button></div></div>
+    </div></div>`;
 }
 /* =========================================================================
    INICIALIZAÇÃO
