@@ -1,15 +1,22 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.50",
-  "arquivo": "jev-1.0.50.html",
+  "versao": "1.0.51",
+  "arquivo": "jev-1.0.51.html",
   "data": "2026-11-30",
-  "sha256": "82af9bb4273bdaa68b994e9191812631d8d465dc75b871820e48906e95259a5e",
-  "tamanho": 2527228,
+  "sha256": "db04dac9b50dce4b907966ad57af248dcc2fa63b233d666e029bafcc3242f8a0",
+  "tamanho": 2538937,
   "notas": [
-    "Mídia: canal TikTok no mesmo modelo do Instagram (modo rascunho, comandos, publicadas, conta e regras)"
+    "Mídia: canais Facebook, Kwai e X com kit para enviar e registro de publicados",
+    "Mídia: e-mail da conta abaixo da plataforma e várias contas da mesma rede (adicionar, editar e remover canal)"
   ],
-  "substitui": "1.0.49",
+  "substitui": "1.0.50",
   "anteriores": [
+    {
+      "versao": "1.0.50",
+      "arquivo": "jev-1.0.50.html",
+      "sha256": "82af9bb4273bdaa68b994e9191812631d8d465dc75b871820e48906e95259a5e",
+      "data": "2026-11-30"
+    },
     {
       "versao": "1.0.49",
       "arquivo": "jev-1.0.49.html",
@@ -39,12 +46,6 @@
       "arquivo": "jev-1.0.45.html",
       "sha256": "921f1664321cb0f4ec186151d36539cd0039fa2c768265104eca0344a45eb4eb",
       "data": "2026-11-20"
-    },
-    {
-      "versao": "1.0.44",
-      "arquivo": "jev-1.0.44.html",
-      "sha256": "51bae48a4067cd18a9665de1543db3e3e4b56c880e19fc80bb1427387bfdfe41",
-      "data": "2026-11-19"
     }
   ]
 }
