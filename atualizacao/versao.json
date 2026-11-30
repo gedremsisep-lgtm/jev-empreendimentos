@@ -1,18 +1,23 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.48",
-  "arquivo": "jev-1.0.48.html",
+  "versao": "1.0.49",
+  "arquivo": "jev-1.0.49.html",
   "data": "2026-11-30",
-  "sha256": "2d7a528dce6494cb6fa38b2ad5efc5fa7c28980af3e97269ad4d9d4d711bc988",
-  "tamanho": 2513871,
+  "sha256": "fbb5163552064bf5a9207d6090767004d2883f6f6068545c5dcc485256e6f037",
+  "tamanho": 2525676,
   "notas": [
-    "Mídia reconstruída: lista de canais, com o YouTube Canal Dark primeiro",
-    "Canal Dark: painel de vídeos, aprovar e pedir ajuste, com a ponte local",
-    "Cenas 3D (Blender): passo a passo e gerador de pedido",
-    "Módulo anterior de Redes Sociais guardado e acessível"
+    "Mídia: canal Instagram Reels (Para postar, Publicadas, Conta e regras)",
+    "Instagram: Shorts do Canal Dark prontos e comando de postagem só para o Instagram",
+    "Mídia reconstruída: lista de canais com Canal Dark e Instagram"
   ],
-  "substitui": "1.0.47",
+  "substitui": "1.0.48",
   "anteriores": [
+    {
+      "versao": "1.0.48",
+      "arquivo": "jev-1.0.48.html",
+      "sha256": "2d7a528dce6494cb6fa38b2ad5efc5fa7c28980af3e97269ad4d9d4d711bc988",
+      "data": "2026-11-30"
+    },
     {
       "versao": "1.0.47",
       "arquivo": "jev-1.0.47.html",
@@ -41,12 +46,6 @@
       "versao": "1.0.43",
       "arquivo": "jev-1.0.43.html",
       "sha256": "af2396ee4d385fe34e8779621d8b4334e57de9dc9b2623ac0b553786436fd67d",
-      "data": "2026-11-04"
-    },
-    {
-      "versao": "1.0.42",
-      "arquivo": "jev-1.0.42.html",
-      "sha256": "cfdd165f8ffc103dbae4d3d362d3e1f6ca01b5da76afa5280a8b3ecf150ee19e",
       "data": "2026-11-04"
     }
   ]
