@@ -908,7 +908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.49';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.50';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -28002,6 +28002,9 @@ const MID2_SEMENTE = [
     motor:'canaldark' },
   { id:'instagram', plataforma:'Instagram', nome:'Instagram Reels',
     desc:'Reels enviados pela Postagem Automática: o que está pronto para postar, o que já saiu e as regras da conta.',
+    motor:'postagem' },
+  { id:'tiktok', plataforma:'TikTok', nome:'TikTok',
+    desc:'Vídeos enviados pela Postagem Automática como rascunho: você publica pelo app do celular. O que está pronto, o que já saiu e as regras da conta.',
     motor:'postagem' }
 ];
 /* cada tipo de canal tem as suas abas; o id da aba é único no módulo todo */
@@ -28091,7 +28094,7 @@ async function mid2Hub(){
   h += `<div class="ocard" style="border-style:dashed;cursor:default;box-shadow:none">
       <div class="oh"><div class="oi" style="background:var(--bg3);color:var(--text2)"><i class="ti ti-plus"></i></div>
         <div><b style="display:block;font-size:13.5px">Próximo canal</b>
-        <span class="tt">TikTok, Kwai, X, Bilibili…</span></div></div>
+        <span class="tt">Kwai, X, Bilibili…</span></div></div>
       <div class="ob"><div class="tt">Os canais entram aqui um de cada vez, cada um no seu modelo, como o Canal Dark.</div></div></div>`;
   h += `</div>
     <div style="margin-top:22px;text-align:right"><button class="btn xs gh" onclick="mid2Legado()">
@@ -28127,19 +28130,24 @@ async function mid2Resumos(){
     }
   }
 
-  /* Instagram */
-  const si = document.getElementById('m2-st-instagram'), ci = document.getElementById('m2-ct-instagram');
-  if(si && ci){
-    const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma==='ig');
-    const lim = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  /* Instagram e TikTok (mesmo motor: Postagem Automática) */
+  const nSh = v ? v.reduce((s,x)=>s+(x.shorts||[]).length,0) : null;
+  const pubsTodas = await dbGetAll('publicacoes');
+  const lim = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  Object.keys(MID2_REDES).forEach(id=>{
+    const R = MID2_REDES[id];
+    const si = document.getElementById('m2-st-'+id), ci = document.getElementById('m2-ct-'+id);
+    if(!si || !ci) return;
+    const pubs = pubsTodas.filter(p=>p.plataforma===R.pid);
     const recentes = pubs.filter(p=>String(p.dtPub||'')>=lim).length;
-    const nSh = v ? v.reduce((s,x)=>s+(x.shorts||[]).length,0) : null;
-    si.className = 'st s-ok'; si.textContent = 'Conectado';
-    ci.innerHTML = lin('Motor', 'Postagem Automática') + lin('Registrados como publicados', pubs.length) +
+    si.className = 'st s-ok'; si.textContent = R.rascunho ? 'Rascunho' : 'Conectado';
+    ci.innerHTML = lin('Motor', 'Postagem Automática') +
+      (R.rascunho ? lin('Modo', 'Rascunho (publica no celular)', '#C28A00') : '') +
+      lin('Registrados como publicados', pubs.length) +
       lin('Nos últimos 30 dias', recentes) +
       lin('Shorts do Canal Dark prontos', nSh==null ? '—' : nSh) +
-      lin('Token vence em', '28/01/2027', '#C28A00');
-  }
+      (R.rascunho ? '' : lin('Token vence em', '28/01/2027', '#C28A00'));
+  });
 }
 
 /* ---------- a página de um canal ---------- */
@@ -28168,11 +28176,16 @@ function abasDoCanalOK(c){ return (MID2_ABAS_POR_MOTOR[c.motor]||[]).some(a=>a.i
 
 
 /* =========================================================================
-   CANAL INSTAGRAM (motor: Postagem Automática)
-   O JeV não guarda a chave do Instagram e não posta sozinho: quem posta é a
+   CANAIS INSTAGRAM E TIKTOK (motor: Postagem Automática)
+   O JeV não guarda a chave da rede e não posta sozinho: quem posta é a
    Postagem Automática, no PowerShell. Aqui ficam o que está pronto para
    postar, o comando certo para colar e o registro do que já saiu.
    ========================================================================= */
+const MID2_REDES = {
+  instagram:{ pid:'ig', cmd:'instagram', cen:'ig', nome:'Instagram', icone:'ti-brand-instagram', url:'https://www.instagram.com', rascunho:false },
+  tiktok:   { pid:'tt', cmd:'tiktok',    cen:'tt', nome:'TikTok',    icone:'ti-brand-tiktok',    url:'https://www.tiktok.com/tiktokstudio/upload', rascunho:true }
+};
+function mid2Rede(){ return MID2_REDES[MID2.canal] || MID2_REDES.instagram; }
 const IG_PS = s => "'" + String(s==null?'':s).replace(/'/g,"''") + "'";
 async function igCopiar(t){
   try{ await navigator.clipboard.writeText(t); toast('Comando copiado.','ag'); }
@@ -28181,13 +28194,14 @@ async function igCopiar(t){
 const IG_PRE = 'background:#0F1412;color:#D7F5E3;padding:11px 13px;border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-all;margin:8px 0';
 
 async function mid2IgPostar(){
+  const R = mid2Rede();
   const body = document.getElementById('mid-body');
   await cdkCarregar();
   const sh = []; (CDK.videos||[]).forEach(v=>(v.shorts||[]).forEach(s=>sh.push({v,s})));
   let h = '';
 
   /* 1) shorts que o Canal Dark já produziu */
-  h += `<div class="card"><div class="hd"><i class="ti ti-video"></i>Shorts do Canal Dark prontos para o Instagram
+  h += `<div class="card"><div class="hd"><i class="ti ti-video"></i>Shorts do Canal Dark prontos para o ${R.nome}
       <span class="sp"></span><button class="btn sm gh" onclick="midiaRender()"><i class="ti ti-refresh"></i>Atualizar</button></div><div class="bd">`;
   if(CDK.off){
     h += `<div class="al aw"><i class="ti ti-plug"></i><div><b>A ponte do Canal Dark não está ligada.</b><br>
@@ -28201,12 +28215,12 @@ async function mid2IgPostar(){
       sh.map(({v,s})=>`<div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg2)">
         ${s.capa?`<img src="${cdkArq(v,s.capa)}" style="width:100%;aspect-ratio:9/16;object-fit:cover;display:block;max-height:260px" loading="lazy">`:'<div style="height:120px;background:var(--bg3)"></div>'}
         <div style="padding:8px 10px"><b style="font-size:12.5px;display:block;margin-bottom:6px">${esc((s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,''))}</b>
-          <button class="btn xs gh" onclick="igCopiaShort('${esc(v.canal)}','${esc(v.id)}','${esc(s.id)}')"><i class="ti ti-copy"></i>Comando para o Instagram</button></div></div>`).join('') + `</div>`;
+          <button class="btn xs gh" onclick="igCopiaShort('${esc(v.canal)}','${esc(v.id)}','${esc(s.id)}')"><i class="ti ti-copy"></i>Comando para o ${R.nome}</button></div></div>`).join('') + `</div>`;
   }
   h += `</div></div>`;
 
   /* 2) comando para qualquer vídeo */
-  h += `<div class="card"><div class="hd"><i class="ti ti-send"></i>Mandar qualquer vídeo para o Instagram</div><div class="bd">
+  h += `<div class="card"><div class="hd"><i class="ti ti-send"></i>Mandar qualquer vídeo para o ${R.nome}</div><div class="bd">
     <div class="fr3">
       <div class="fg" style="grid-column:span 2"><label>Caminho do vídeo (MP4)</label>
         <input id="ig-arq" placeholder="C:\\JeV\\videos\\meu-video.mp4" oninput="igMontar()"></div>
@@ -28230,7 +28244,7 @@ function igCopiaShort(canal,id,sid){
   const v = (CDK.videos||[]).find(x=>x.canal===canal&&x.id===id); if(!v) return;
   const s = (v.shorts||[]).find(x=>x.id===sid); if(!s) return;
   const leg = (s.titulo||v.titulo||'').replace(/\s*#shorts\s*$/i,'').trim();
-  igCopiar(`.\\postar.bat agendar ${IG_PS(s.caminho)} --legenda ${IG_PS(leg)} --redes instagram --quando 'AAAA-MM-DD HH:MM'`);
+  igCopiar(`.\\postar.bat agendar ${IG_PS(s.caminho)} --legenda ${IG_PS(leg)} --redes ${mid2Rede().cmd} --quando 'AAAA-MM-DD HH:MM'`);
 }
 
 function igMontar(){
@@ -28243,31 +28257,35 @@ function igMontar(){
   if(modo==='agendar' && !quando) av.push('Escolha a data e a hora.');
   let cmd = '.\\postar.bat ' + modo + ' ' + IG_PS(arq || 'C:\\caminho\\video.mp4');
   if(leg) cmd += ' --legenda ' + IG_PS(leg);
-  cmd += ' --redes instagram';
+  cmd += ' --redes ' + mid2Rede().cmd;
   if(modo==='agendar') cmd += ' --quando ' + IG_PS(quando || 'AAAA-MM-DD HH:MM');
   const alvo = document.getElementById('ig-cmd'); if(alvo) alvo.textContent = cmd;
   const a = document.getElementById('ig-aviso');
   if(a){
     let t = '';
-    if(modo==='agora') t += `<div class="al aw" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div><b>Postar agora publica de verdade</b> no Instagram assim que você executar o comando.</div></div>`;
+    const R = mid2Rede();
+    if(modo==='agora') t += R.rascunho
+      ? `<div class="al ai" style="padding:8px 11px"><i class="ti ti-info-circle"></i><div><b>No TikTok o vídeo chega como rascunho</b> no app do celular assim que você executar o comando. Quem publica é você, por lá.</div></div>`
+      : `<div class="al aw" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div><b>Postar agora publica de verdade</b> no ${R.nome} assim que você executar o comando.</div></div>`;
     if(av.length) t += `<div class="al ae" style="padding:8px 11px"><i class="ti ti-alert-triangle"></i><div>${av.map(esc).join('<br>')}</div></div>`;
     a.innerHTML = t;
   }
 }
 
 async function mid2IgPublicadas(){
+  const R = mid2Rede();
   const body = document.getElementById('mid-body');
-  const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma==='ig')
+  const pubs = (await dbGetAll('publicacoes')).filter(p=>p.plataforma===R.pid)
     .sort((a,b)=>String(b.dtPub||'').localeCompare(String(a.dtPub||'')));
   if(!pubs.length){
     body.innerHTML = `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-list-check"></i><b>Nada registrado ainda</b>
-      Os Reels que você marcar como publicados no JeV (Garimpo, Pauta, Publicar um vídeo) aparecem aqui, com data e resultado.
+      Os vídeos que você marcar como publicados no JeV (Garimpo, Pauta, Publicar um vídeo) aparecem aqui, com data e resultado.
       O que a Postagem Automática envia sozinha fica na fila dela: use <span class="mono">.\\postar.bat fila</span>.</div></div></div>`;
     return;
   }
   const tv = pubs.reduce((s,p)=>s+num(p.views),0), tr = pubs.reduce((s,p)=>s+num(p.receita)+num(p.comissao),0);
-  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ti-list-check"></i>Publicadas no Instagram
-      <span class="sp"></span><span class="tt">${pubs.length} Reel(s) · ${tv.toLocaleString('pt-BR')} views · ${moeda(tr)}</span></div>
+  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ti-list-check"></i>Publicadas no ${R.nome}
+      <span class="sp"></span><span class="tt">${pubs.length} vídeo(s) · ${tv.toLocaleString('pt-BR')} views · ${moeda(tr)}</span></div>
     <div class="bd"><table><thead><tr><th>Data</th><th>Título</th><th>Origem</th><th style="text-align:right">Views</th><th style="text-align:right">Vendas</th></tr></thead><tbody>
     ${pubs.map(p=>`<tr><td>${esc(p.dtPub||'')}</td><td>${esc(p.tituloPlat||p.titulo||p.produto||'')}</td>
       <td class="tt">${esc(p.origem||'pauta')}</td><td style="text-align:right">${num(p.views).toLocaleString('pt-BR')}</td>
@@ -28275,15 +28293,19 @@ async function mid2IgPublicadas(){
 }
 
 async function mid2IgConta(){
+  const R = mid2Rede();
   const body = document.getElementById('mid-body');
-  const r = (typeof CEN_REDES!=='undefined' && CEN_REDES.find(x=>x.id==='ig')) || {};
+  const r = (typeof CEN_REDES!=='undefined' && CEN_REDES.find(x=>x.id===R.cen)) || {};
   const bloco = (ic,t,txt) => txt ? `<div style="margin-bottom:11px"><b style="font-size:12.5px"><i class="ti ${ic}"></i> ${t}</b>
     <div class="tt" style="margin-top:3px;line-height:1.5">${esc(txt)}</div></div>` : '';
   const cmd = (t,c) => `<div class="brow" style="margin-top:6px"><button class="btn gh sm" onclick="igCopiar(${esc(JSON.stringify(c))})"><i class="ti ti-copy"></i>${esc(t)}</button></div>`;
-  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ti-brand-instagram"></i>Conta e regras
-      <span class="sp"></span><a class="btn sm gh" href="${esc(r.url||'https://www.instagram.com')}" target="_blank" rel="noopener" onclick="abrirFora && abrirFora(this.href); return false"><i class="ti ti-external-link"></i>Abrir o Instagram</a></div><div class="bd">
-      <div class="al ai" style="margin-bottom:12px"><i class="ti ti-info-circle"></i><div><b>Situação anotada em 29/11/2026:</b> conta profissional ligada a uma Página do Facebook,
-        conectada à Postagem Automática (app da Meta "Juvenil Work Postagem"), rotina de 15 minutos ligada e fila vazia.
+  body.innerHTML = `<div class="card"><div class="hd"><i class="ti ${R.icone}"></i>Conta e regras
+      <span class="sp"></span><a class="btn sm gh" href="${esc(r.url||R.url)}" target="_blank" rel="noopener" onclick="abrirFora && abrirFora(this.href); return false"><i class="ti ti-external-link"></i>Abrir o ${R.nome}</a></div><div class="bd">
+      <div class="al ai" style="margin-bottom:12px"><i class="ti ti-info-circle"></i><div>${R.rascunho
+        ? `<b>Situação anotada em 29/11/2026:</b> conta @juvenilwork conectada à Postagem Automática em <b>modo rascunho</b> (app próprio no modo Sandbox do TikTok),
+        rotina ligada. O vídeo chega ao app do celular e você publica por lá.`
+        : `<b>Situação anotada em 29/11/2026:</b> conta profissional ligada a uma Página do Facebook,
+        conectada à Postagem Automática (app da Meta "Juvenil Work Postagem"), rotina de 15 minutos ligada e fila vazia.`}
         O JeV não consegue consultar isso sozinho: para ver o estado de agora, use "Ver status" abaixo.</div></div>
       ${bloco('ti-cash','Monetização',r.monet)}
       ${bloco('ti-plug','Como se posta',r.como)}
@@ -28294,7 +28316,7 @@ async function mid2IgConta(){
         <div class="brow" style="margin-top:6px;flex-wrap:wrap">
           <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat status')"><i class="ti ti-list-check"></i>Ver status</button>
           <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat fila')"><i class="ti ti-clock"></i>Ver fila</button>
-          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat desligar instagram')"><i class="ti ti-x"></i>Desligar o Instagram</button></div></div>
+          <button class="btn gh sm" onclick="igCopiar('.\\\\postar.bat desligar ${R.cmd}')"><i class="ti ti-x"></i>Desligar o ${R.nome}</button></div></div>
     </div></div>`;
 }
 /* =========================================================================
