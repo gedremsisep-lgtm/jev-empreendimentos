@@ -2,7 +2,7 @@
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.47';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.53';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -103,7 +103,7 @@ function go(pg){
   const R = {vigias:vigiasRender, ctl:controleRender, soft:softRender, dt:dtRender, meta:metaRender, hub:hubRender, fin:finRender, obras:obrasRender, orc:orcRender, crono:cronoRender, proj:projRender,
              mat:matRender, mo:moRender, rdo:rdoRender, med:medRender, imoveis:imoveisRender,
              veiculos:veiculosRender, chacara:chacaraRender, produtos:produtosRender, info:infoRender,
-             midia:midiaRender, galeria:galeriaRender, pes:pesRender, rel:relRender, cel:celRender, nuvem:nuvemRender, cfg:cfgRender,
+             midia:midiaEntrar, galeria:galeriaRender, pes:pesRender, rel:relRender, cel:celRender, nuvem:nuvemRender, cfg:cfgRender,
              ver:verRender,
              i3pn:imp3dPainelRender, i3calc:imp3dCalcRender, i3img:imp3dImgRender, i3orc:imp3dOrcRender, i3cli:imp3dCliRender,
              i3imp:imp3dImpRender, i3fil:imp3dFilRender, i3des:imp3dDesRender, i3prod:imp3dProdRender,

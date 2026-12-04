@@ -31,12 +31,14 @@ const MENU_GRUPOS = [
       { id: 'videos', nome: 'Pauta e vídeos',   ic: 'ti-video' },
       { id: 'gerar',  nome: 'Montar do zero',   ic: 'ti-sparkles' },
       { id: 'pia',    nome: 'Produção IA Local', ic: 'ti-cpu' },
+      { id: 'c3d',    nome: 'Cenas 3D (Blender)', ic: 'ti-cube' },
       { id: 'cort',   nome: 'Cortes de vídeo longo', ic: 'ti-scissors' }
     ] },
   { id: 'publicar', nome: 'Publicar', ic: 'ti-send',
     diz: 'Levar o vídeo pronto para as plataformas. O último clique é sempre seu.',
     abas: [
       { id: 'pub',  nome: 'Publicar um vídeo', ic: 'ti-send' },
+      { id: 'auto', nome: 'Redes e motores',    ic: 'ti-send' },
       { id: 'plat', nome: 'Onde publicar',     ic: 'ti-world' }
     ] },
   { id: 'resultado', nome: 'Resultados', ic: 'ti-chart-bar',

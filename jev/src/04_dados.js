@@ -127,6 +127,8 @@ const PLATS_VIDEO = [
   {v:'Kwai',           ic:'ti-video',           cor:'#D97706', seg:'Seguidores'},
   {v:'Pinterest',      ic:'ti-brand-pinterest', cor:'#BD081C', seg:'Seguidores'},
   {v:'WhatsApp',       ic:'ti-brand-whatsapp',  cor:'#1F8A4C', seg:'Seguidores do canal'},
+  {v:'Telegram',       ic:'ti-send',            cor:'#229ED9', seg:'Inscritos do canal'},
+  {v:'Shopee Vídeo',   ic:'ti-shopping-cart',   cor:'#EE4D2D', seg:'Seguidores'},
   {v:'X (Twitter)',    ic:'ti-brand-x',         cor:'#0F1419', seg:'Seguidores'},
   {v:'LinkedIn',       ic:'ti-brand-linkedin',  cor:'#0A66C2', seg:'Seguidores / conexões'},
   {v:'Outra',          ic:'ti-device-tv',       cor:'#5B6260', seg:'Seguidores'}

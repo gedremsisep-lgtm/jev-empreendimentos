@@ -16,6 +16,7 @@ const VIT_CANAIS = [
   ['WhatsApp','ti-brand-whatsapp','#25D366'], ['YouTube','ti-brand-youtube','#C0392B'], ['YouTube Shorts','ti-brand-youtube','#E5484D'],
   ['TikTok','ti-brand-tiktok','#111827'], ['Instagram','ti-brand-instagram','#C13584'], ['Facebook','ti-brand-facebook','#1877F2'],
   ['Kwai','ti-video','#FF7A00'], ['Pinterest','ti-brand-pinterest','#E60023'], ['Telegram','ti-send','#229ED9'], ['X (Twitter)','ti-brand-x','#111111'],
+  ['Shopee Vídeo','ti-shopping-cart','#EE4D2D'],
 ];
 let VIT_IMPORT = null;    /* prévia do relatório importado */
 
@@ -29,6 +30,12 @@ async function vitPublicacoes(){
   const rotPorId = {}; rots.forEach(r => rotPorId[r.id] = r);
   const porProd = {};
   pubs.forEach(p => {
+    /* o que o Mídia registra (canal + produto de afiliado) não passa por roteiro: conta direto pela rede do canal */
+    if(p.origem==='midia' && p.produto){
+      const km = vitNorm(p.produto), nm = (typeof mid2NomeRede==='function') ? mid2NomeRede(p.plataforma) : '';
+      if(km && nm){ (porProd[km] = porProd[km] || {}); porProd[km][nm] = (porProd[km][nm] || 0) + 1; }
+      return;
+    }
     const r = rotPorId[p.roteiroId]; if(!r) return;
     const nomeRede = (typeof plat === 'function' && plat(p.plataforma)) ? plat(p.plataforma).nome : String(p.plataforma||'');
     (r.produtos || []).forEach(x => {

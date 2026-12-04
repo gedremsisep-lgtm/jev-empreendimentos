@@ -2,7 +2,12 @@
    NEGÓCIO: REDES SOCIAIS (canais, perfis e páginas)
    ========================================================================= */
 let MID_TAB = 'canais';
-function midStab(t){ MID_TAB = t; midiaRender(); }
+function midStab(t){
+  MID_TAB = t;
+  /* no Mídia novo, os atalhos antigos ('videos', 'c3d', 'auto') apontam para a aba certa do canal */
+  if(typeof MID2!=='undefined' && !MID2.legado){ MID2.tela='canal'; MID2.aba = ({videos:'videos',c3d:'cenas',auto:'redes'})[t] || MID2.aba; }
+  midiaRender();
+}
 
 /* Para que serve cada canal. Não é enfeite: é o que decide o que acontece
    quando você clica em postar. Um canal de cortes começa por um link do
@@ -24,7 +29,7 @@ function midFinalidade(c){
   return MID_FINALIDADES[(c && c.finalidade) || 'proprio'] || MID_FINALIDADES.proprio;
 }
 
-async function midiaRender(){
+async function midiaRenderLegado(){
   const root = document.getElementById('midia-root');
   await finLoad();
   const canais = await dbGetAll('canais');
@@ -94,6 +99,8 @@ async function midiaRender(){
   if(MID_TAB==='pia')    await piaTabRender();
   if(MID_TAB==='pub')    await midTabPublicar();
   if(MID_TAB==='plat')   await midTabPlataformas();
+  if(MID_TAB==='auto')   await midTabCentral();
+  if(MID_TAB==='c3d')    await c3Tab();
   if(MID_TAB==='des')    await midTabDesempenho(canais,videos);
 }
 
@@ -256,7 +263,7 @@ async function canalDetalhe(id){
      <button class="btn" onclick="canalForm(${id})"><i class="ti ti-edit"></i>Editar</button>`,'lg');
 }
 
-async function midTabVideos(canais,videos){
+async function midTabVideosLegado(canais,videos){
   const body = document.getElementById('mid-body');
   const mapC = {}; canais.forEach(c=>mapC[c.id]=c);
   if(!canais.length){
