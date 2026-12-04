@@ -1,16 +1,29 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.51",
-  "arquivo": "jev-1.0.51.html",
-  "data": "2026-11-30",
-  "sha256": "db04dac9b50dce4b907966ad57af248dcc2fa63b233d666e029bafcc3242f8a0",
-  "tamanho": 2538937,
+  "versao": "1.0.53",
+  "arquivo": "jev-1.0.53.html",
+  "data": "2026-12-04",
+  "sha256": "3c87b8b21d83d68ab374f77c786b77399e6b135cf8ec453e8e39a2637374f476",
+  "tamanho": 2649484,
   "notas": [
-    "Mídia: canais Facebook, Kwai e X com kit para enviar e registro de publicados",
-    "Mídia: e-mail da conta abaixo da plataforma e várias contas da mesma rede (adicionar, editar e remover canal)"
+    "Produtos: nova aba Vídeos de anúncio — produto, quem aparece e estilo viram um kit pronto (gancho, fala, texto da imagem e do vídeo, legenda) com passo a passo até postar",
+    "Vídeo do dia em 1 clique, lote da semana com teto de gasto e piloto automático que deixa o vídeo esperando a sua aprovação",
+    "Cada loja do seu jeito: Shopee, Mercado Livre, Amazon (link com a sua tag), TikTok Shop e venda direta, com o aviso de publicidade e os rótulos que cada rede pede"
   ],
-  "substitui": "1.0.50",
+  "substitui": "1.0.52",
   "anteriores": [
+    {
+      "versao": "1.0.52",
+      "arquivo": "jev-1.0.52.html",
+      "sha256": "27e1c5d5f00f7d5acc77ae25bf787d810352d17fdceebeb2a96053f235c919ea",
+      "data": "2026-12-02"
+    },
+    {
+      "versao": "1.0.51",
+      "arquivo": "jev-1.0.51.html",
+      "sha256": "db04dac9b50dce4b907966ad57af248dcc2fa63b233d666e029bafcc3242f8a0",
+      "data": "2026-11-30"
+    },
     {
       "versao": "1.0.50",
       "arquivo": "jev-1.0.50.html",
@@ -34,18 +47,6 @@
       "arquivo": "jev-1.0.47.html",
       "sha256": "6e49e37ef584a0e863f3e4453c6eaff6bb084648ad826f0a8c9b3ad2f7029f8a",
       "data": "2026-11-23"
-    },
-    {
-      "versao": "1.0.46",
-      "arquivo": "jev-1.0.46.html",
-      "sha256": "2f9563f0f4c0265fc652b2da9dd2719f42a9cdf8e38202e883e20220cbee07ff",
-      "data": "2026-11-23"
-    },
-    {
-      "versao": "1.0.45",
-      "arquivo": "jev-1.0.45.html",
-      "sha256": "921f1664321cb0f4ec186151d36539cd0039fa2c768265104eca0344a45eb4eb",
-      "data": "2026-11-20"
     }
   ]
 }
