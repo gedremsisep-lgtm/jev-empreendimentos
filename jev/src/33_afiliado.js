@@ -52,12 +52,57 @@ const AFIL_PROG = {
     campo: 'Seu apelido no Mercado Livre', exemplo: 'JEVEMPREEND',
     monta: false,
     como: 'O Mercado Livre encurta para mercadolivre.com/sec/… no Link Builder. Cole aqui depois de gerar.'
+  },
+  magalu: {
+    nome: 'Parceiro Magalu', ic:'ti-building-store', cor:'#0086FF',
+    com: [1, 12],
+    painel: 'https://www.parceiromagalu.com.br/',
+    campo: 'Nome da sua loja Magalu', exemplo: 'lojajev',
+    monta: false,
+    como: 'Você ganha uma loja própria no Magalu (magazinevoce). O link sai de lá: copie o do produto e cole.'
+  },
+  aliexpress: {
+    nome: 'AliExpress Portals', ic:'ti-world', cor:'#E62E04',
+    com: [3, 9],
+    painel: 'https://portals.aliexpress.com/',
+    campo: 'Seu ID de rastreio (tracking ID)', exemplo: 'jev_default',
+    monta: false,
+    como: 'O link sai do Portals em "Ferramentas" → gerar link. Cole aqui depois de gerar.'
+  },
+  shein: {
+    nome: 'Shein Afiliados', ic:'ti-shopping-bag', cor:'#222222',
+    com: [8, 20],
+    painel: 'https://br.shein.com/affiliate',
+    campo: 'Seu código de afiliado', exemplo: 'JEV123',
+    monta: false,
+    como: 'O cadastro é pelo app da Shein (Perfil → Afiliado) e pede uma rede social com seguidores. O link sai do app.'
+  },
+  temu: {
+    nome: 'Temu Afiliados', ic:'ti-tag', cor:'#FB7701',
+    com: [5, 30],
+    painel: 'https://www.temu.com/br/affiliate_recruit.html',
+    campo: 'Seu código de convite', exemplo: 'abc12345',
+    monta: false,
+    como: 'Paga sobretudo por cliente novo. O link sai do painel da Temu depois de aprovado.'
   }
 };
-const AFIL_IDS = ['tiktok', 'amazon', 'shopee', 'ml'];
+/* lojas que também servem de destino do vídeo; a ordem é a de começar
+   (as quatro primeiras aceitam CPF e não pedem seguidores) */
+const AFIL_IDS = ['shopee', 'ml', 'amazon', 'magalu', 'aliexpress', 'tiktok', 'shein', 'temu'];
+/* onde se CADASTRAR (às vezes é outra página que a do painel) e o que pede */
+const AFIL_CADASTRO = {
+  shopee:     { url:'https://affiliate.shopee.com.br/',                    pede:'CPF · sem mínimo de seguidores' },
+  ml:         { url:'https://www.mercadolivre.com.br/l/afiliados-home',    pede:'CPF · conta no Mercado Livre' },
+  amazon:     { url:'https://associados.amazon.com.br/',                   pede:'CPF · site ou rede social' },
+  magalu:     { url:'https://www.parceiromagalu.com.br/',                  pede:'CPF · conta no banco no mesmo CPF' },
+  aliexpress: { url:'https://portals.aliexpress.com/',                     pede:'conta no AliExpress' },
+  tiktok:     { url:'https://affiliate-br.tiktok.com/',                    pede:'cerca de 1.000 seguidores no TikTok' },
+  shein:      { url:'https://br.shein.com/affiliate',                      pede:'pelo app · rede social com seguidores' },
+  temu:       { url:'https://www.temu.com/br/affiliate_recruit.html',      pede:'aprovação da Temu' }
+};
 
 /* a loja do garimpo corresponde a qual programa */
-const AFIL_DA_LOJA = { amazon:'amazon', tiktok:'tiktok', shopee:'shopee', ml:'ml' };
+const AFIL_DA_LOJA = { amazon:'amazon', tiktok:'tiktok', shopee:'shopee', ml:'ml', magalu:'magalu', aliexpress:'aliexpress', shein:'shein', temu:'temu' };
 
 /* ------------------------------------------------------------ o código */
 function afilCodigos(){
@@ -201,8 +246,11 @@ function afilCodigosHTML(){
       '<td><input id="af-' + id + '" value="' + esc(c[id] || '') + '" placeholder="' + esc(p.exemplo) + '" ' +
         'style="width:100%;box-sizing:border-box"><div class="hint">' + esc(p.campo) + '</div></td>' +
       '<td class="tt">' + esc(p.como) + '</td>' +
-      '<td class="c no-print"><button class="btn xs gh" onclick="abrirFora(\'' + p.painel + '\')">' +
-        '<i class="ti ti-external-link"></i>Abrir</button></td></tr>';
+      '<td class="c no-print" style="white-space:nowrap">' +
+        (AFIL_CADASTRO[id] && !c[id] ? '<button class="btn xs gn" onclick="abrirFora(\'' + AFIL_CADASTRO[id].url + '\')">' +
+          '<i class="ti ti-user-plus"></i>Cadastrar</button> ' : '') +
+        '<button class="btn xs gh" onclick="abrirFora(\'' + p.painel + '\')">' +
+        '<i class="ti ti-external-link"></i>Painel</button></td></tr>';
   });
   h += '</tbody></table>' +
     '<div class="al aw" style="margin-top:11px"><i class="ti ti-alert-triangle"></i><div>' +
@@ -215,14 +263,15 @@ function afilCodigosHTML(){
 }
 
 async function afilSalvarCodigos(){
-  const novo = {};
-  AFIL_IDS.forEach(function(id){ novo[id] = val('af-' + id); });
+  const novo = Object.assign({}, afilCodigos());
+  AFIL_IDS.forEach(function(id){ if (document.getElementById('af-' + id)) novo[id] = val('af-' + id); });
   CFG.afiliado = novo;
   await cfgSalvar();
   const tag = String(novo.amazon || '').trim();
   if (tag && !afilTagValida(tag)) toast('Salvei, mas confira a tag da Amazon — parece fora do formato.', 'aw');
   else toast('Códigos guardados.', 'ag');
-  midiaRender();
+  if (document.getElementById('va-corpo') && typeof vaRender === 'function') vaRender();
+  else if (typeof midiaRender === 'function') midiaRender();
 }
 
 /* ---------------------------------------------------- montar link avulso

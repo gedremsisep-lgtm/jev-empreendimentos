@@ -163,6 +163,26 @@ const VA_DESTINOS = [
              'Ligue o rótulo "Conteúdo gerado por IA" ao postar',
              'Ligue "Conteúdo de marca / publicidade"'],
     redes:['TikTok'] },
+  { id:'magalu',  n:'Magalu',                 ic:'ti-building-store', prog:'magalu',
+    cta:'O link tá na bio!',                  ctaLeg:'O link está na bio.',
+    rotulos:['Use o link da SUA loja do Parceiro Magalu (magazinevoce)',
+             'Aviso de publicidade na legenda (o kit já põe)'],
+    redes:['Instagram','TikTok','Facebook','YouTube'] },
+  { id:'aliexpress', n:'AliExpress',          ic:'ti-world',         prog:'aliexpress',
+    cta:'O link tá na bio!',                  ctaLeg:'O link está na bio.',
+    rotulos:['Use o link gerado no AliExpress Portals, com o seu ID de rastreio',
+             'Avise que a entrega vem de fora e pode demorar'],
+    redes:['Instagram','TikTok','Facebook','YouTube','Pinterest'] },
+  { id:'shein',   n:'Shein',                  ic:'ti-shopping-bag',        prog:'shein',
+    cta:'O link tá na bio!',                  ctaLeg:'O link está na bio.',
+    rotulos:['Use o link de afiliado gerado no app da Shein',
+             'Marque como publicidade ou parceria paga se a rede oferecer'],
+    redes:['Instagram','TikTok','YouTube','Pinterest'] },
+  { id:'temu',    n:'Temu',                   ic:'ti-tag',          prog:'temu',
+    cta:'O link tá na bio!',                  ctaLeg:'O link está na bio.',
+    rotulos:['Use o seu link de convite da Temu (paga mais por cliente novo)',
+             'Aviso de publicidade na legenda (o kit já põe)'],
+    redes:['Instagram','TikTok','Facebook','YouTube'] },
   { id:'proprio', n:'Venda direta (meu produto)', ic:'ti-building-store', prog:null,
     cta:'Chama no direct que eu te passo!',   ctaLeg:'Chama no direct ou use o link da bio.',
     rotulos:['Confira preço e estoque antes de postar'],
@@ -176,6 +196,10 @@ function vaDestinoPadrao(p){
   if (/amazon/.test(t)) return 'amazon';
   if (/mercado/.test(t)) return 'ml';
   if (/tiktok/.test(t)) return 'tiktok';
+  if (/magalu|magazine/.test(t)) return 'magalu';
+  if (/aliexpress/.test(t)) return 'aliexpress';
+  if (/shein/.test(t)) return 'shein';
+  if (/temu/.test(t)) return 'temu';
   return 'shopee';
 }
 /* o link que vai na legenda: na Amazon o sistema monta com a sua tag */
@@ -531,7 +555,7 @@ async function vaRender(){
   const abas = [['produtos','Produtos','ti-shopping-bag'],['gerar','Gerar vídeo','ti-video-plus'],
                 ['pers','Meu personagem','ti-user-plus'],['perfil','Perfil sem rosto','ti-user-check'],
                 ['plano','Plano de 30 dias','ti-calendar-check'],['kits','Meus kits','ti-folder'],
-                ['contas','Contas e postagem','ti-users']];
+                ['contas','Contas e postagem','ti-users'],['lojas','Lojas de afiliado','ti-building-store']];
   let h = `<div class="al ai" style="margin-bottom:10px"><i class="ti ti-video"></i><div><b>Vídeos de anúncio sem aparecer.</b>
       Escolha o produto, quem aparece e o estilo: o sistema monta o kit (gancho, fala, texto da imagem, texto do vídeo, frase na tela e legenda) e te leva no passo a passo até postar.</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
@@ -547,6 +571,42 @@ async function vaRender(){
   if (VA.aba === 'plano')    corpo.innerHTML = await vaHTMLPlano();
   if (VA.aba === 'kits')     corpo.innerHTML = vaHTMLKits();
   if (VA.aba === 'contas')   { corpo.innerHTML = await vaHTMLContas(); vaContasChecar(); }
+  if (VA.aba === 'lojas')    corpo.innerHTML = vaHTMLLojas();
+}
+
+/* ------------------------------------------------ aba Lojas de afiliado
+   Onde se cadastrar e onde guardar o seu código de cada loja. O cadastro
+   é sempre feito por você no site da loja (pede CPF, banco e o aceite dos
+   termos); o JeV só abre a página certa e guarda o código depois. */
+function vaHTMLLojas(){
+  if (typeof AFIL_PROG !== 'object') return `<div class="empty"><i class="ti ti-building-store"></i><b>Atualize o programa</b></div>`;
+  const c = afilCodigos();
+  const ids = AFIL_IDS;
+  const feitos = ids.filter(id => String(c[id] || '').trim()).length;
+  const linhas = ids.map((id, i) => {
+    const p = AFIL_PROG[id], cad = (typeof AFIL_CADASTRO === 'object' && AFIL_CADASTRO[id]) || { url:p.painel, pede:'' };
+    const tem = !!String(c[id] || '').trim();
+    return `<tr><td><b><i class="ti ${p.ic}"></i> ${esc(p.nome)}</b>${i < 4 ? ' <span class="st s-ok">comece por esta</span>' : ''}
+        <div class="tt">${esc(cad.pede)}</div></td>
+      <td class="r n">${p.com[0]}–${p.com[1]}%</td>
+      <td>${tem ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> cadastrado</span>` : `<span class="st s-pend">falta cadastrar</span>`}</td>
+      <td><input id="af-${id}" value="${esc(c[id] || '')}" placeholder="${esc(p.exemplo)}" style="width:100%;box-sizing:border-box"><div class="hint">${esc(p.campo)}</div></td>
+      <td style="white-space:nowrap">
+        <button class="btn sm ${tem?'gh':'gn'}" onclick="abrirFora('${cad.url}')"><i class="ti ti-user-plus"></i>Cadastrar</button>
+        <button class="btn sm gh" onclick="abrirFora('${p.painel}')"><i class="ti ti-external-link"></i>Painel</button></td></tr>`;
+  }).join('');
+  const redes = (typeof PROG_CATALOGO === 'object') ? PROG_CATALOGO.filter(x => x.t === 'Rede' || x.n === 'Hotmart') : [];
+  return `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-building-store"></i>Lojas de afiliado (${feitos} de ${ids.length} com código)
+      <span class="sp"></span><button class="btn sm gn" onclick="afilSalvarCodigos()"><i class="ti ti-device-floppy"></i>Salvar os códigos</button></div><div class="bd">
+    <div class="tt" style="margin-bottom:8px">1. Clique em <b>Cadastrar</b> e faça o cadastro no site da loja (pede CPF, conta no banco e o aceite dos termos: é você quem faz).
+      2. Quando for aprovado, copie o seu código ou tag do painel e cole aqui. 3. Cada loja vira um <b>destino</b> no Gerar vídeo, e a legenda sai com o aviso de publicidade.</div>
+    <table><thead><tr><th>Loja</th><th class="r">Comissão</th><th>Situação</th><th>Seu código</th><th></th></tr></thead><tbody>${linhas}</tbody></table>
+    <div class="tt" style="margin-top:8px">As comissões são faixas típicas. Quem manda é o painel de cada loja.</div>
+  </div></div>
+  ${redes.length ? `<div class="card"><div class="hd"><i class="ti ti-link"></i>Redes com várias lojas num cadastro só</div><div class="bd">
+    <div class="tt" style="margin-bottom:8px">Um cadastro dá acesso a muitas lojas (Kabum, Carrefour, Netshoes e outras). Os produtos delas entram pela Vitrine de afiliados.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${redes.map(x => `<button class="btn sm gh" onclick="abrirFora('${x.url}')"><i class="ti ti-external-link"></i>${esc(x.n)}</button>`).join('')}</div>
+  </div></div>` : ''}`;
 }
 
 /* ------------------------------------------------------- aba Produtos */
@@ -1287,12 +1347,14 @@ const VA_REDES = [
   { pid:'ig',   n:'Instagram',       ic:'ti-brand-instagram', fam:'Instagram' },
   { pid:'yts',  n:'YouTube Shorts',  ic:'ti-brand-youtube',   fam:'YouTube' },
   { pid:'fb',   n:'Facebook Reels',  ic:'ti-brand-facebook',  fam:'Facebook' },
-  { pid:'kwai', n:'Kwai',            ic:'ti-video',           fam:'Kwai' },
+  { pid:'kwai', n:'Kwai',            ic:'ti-video',           fam:'Kwai', soCelular:true },
   { pid:'x',    n:'X (Twitter)',     ic:'ti-brand-x',         fam:'X' },
   { pid:'pin',  n:'Pinterest',       ic:'ti-brand-pinterest', fam:'Pinterest' }
 ];
 function vaRede(pid){ return VA_REDES.find(r => r.pid === pid) || VA_REDES[0]; }
-function vaContasAuto(){ return vaDados().contas.filter(c => c.auto); }
+/* o Kwai não tem envio de vídeo pelo navegador (só o app do celular):
+   a conta fica na lista, mas o JeV não tenta entrar nem postar nela */
+function vaContasAuto(){ return vaDados().contas.filter(c => c.auto && !vaRede(c.rede).soCelular); }
 /* a conta só recebe o vídeo se a rede dela combina com a loja do kit
    (TikTok Shop, por exemplo, só vai para TikTok) */
 function vaContasPara(k){
@@ -1366,6 +1428,11 @@ async function vaHTMLContas(){
   const linhas = d.contas.map(c => {
     const r = vaRede(c.rede);
     const st = (VA.contaEst || {})[c.id];
+    if (r.soCelular) return `<tr><td><i class="ti ${r.ic}"></i> ${esc(r.n)}</td>
+      <td><b>${esc(c.nome || r.n)}</b>${c.email ? `<div class="tt">${esc(c.email)}</div>` : ''}</td>
+      <td colspan="2"><span class="st s-nt"><i class="ti ti-device-mobile"></i> só pelo celular</span>
+        <div class="tt">O ${esc(r.n)} não deixa postar pelo computador. Baixe o vídeo pronto e poste pelo app.</div></td>
+      <td><button class="ib" title="Tirar da lista" onclick="vaContaRemover('${esc(c.id)}')"><i class="ti ti-trash"></i></button></td></tr>`;
     const est = st === true ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> logada</span>`
       : st === false ? `<span class="st s-pend"><i class="ti ti-alert-circle"></i> falta entrar</span>`
       : `<span class="tt">${temApp ? 'confira entrando' : '—'}</span>`;
@@ -1386,7 +1453,7 @@ async function vaHTMLContas(){
     ${d.contas.length ? `<table><thead><tr><th>Rede</th><th>Conta</th><th>Login</th><th>Postagem</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`
       : `<div class="empty"><i class="ti ti-users"></i><b>Nenhuma conta ainda</b>Adicione abaixo a primeira conta onde os vídeos vão ser postados.</div>`}
     <div class="fr3" style="margin-top:10px;align-items:end">
-      <div class="fg"><label>Rede</label><select id="va-ct-rede">${VA_REDES.map(r => `<option value="${r.pid}">${esc(r.n)}</option>`).join('')}</select></div>
+      <div class="fg"><label>Rede</label><select id="va-ct-rede">${VA_REDES.map(r => `<option value="${r.pid}">${esc(r.n)}${r.soCelular?' (só pelo celular)':''}</option>`).join('')}</select></div>
       <div class="fg"><label>Nome da conta</label><input id="va-ct-nome" placeholder="Ex.: @achadinhos.da.casa"></div>
       <div class="fg"><label>E-mail da conta (opcional)</label><input id="va-ct-email" type="email" placeholder="conta@exemplo.com"></div>
     </div>
@@ -1415,6 +1482,7 @@ async function vaContasChecar(){
   VA.contaEst = VA.contaEst || {};
   let mudou = false;
   for (const c of vaDados().contas){
+    if (vaRede(c.rede).soCelular) continue;
     try { const r = await app.pubContaEstado({ plataforma:c.rede, conta:c.id });
           if (r && VA.contaEst[c.id] !== r.logado){ VA.contaEst[c.id] = r.logado; mudou = true; } } catch (e) {}
   }
@@ -1449,6 +1517,7 @@ async function vaContaAuto(id, on){ const c = vaDados().contas.find(x => x.id ==
 async function vaPostAutoMudar(k, v){ vaDados().postAuto[k] = v; await vaSalvar(); vaRender(); }
 async function vaContaEntrar(id){
   const c = vaDados().contas.find(x => x.id === id); if (!c) return;
+  if (vaRede(c.rede).soCelular){ toast(vaRede(c.rede).n + ' só deixa postar pelo app do celular.', 'aw'); return; }
   const app = (typeof APP === 'function') ? APP() : null;
   if (!app || !app.pubEntrar){ toast('Entrar nas contas pelo JeV pede a versão nova do aplicativo do Windows.', 'aw'); return; }
   const r = await app.pubEntrar({ plataforma:c.rede, conta:c.id, contaNome:c.nome });
