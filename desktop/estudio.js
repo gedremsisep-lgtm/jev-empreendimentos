@@ -71,7 +71,7 @@ function ferramentas() { return pasta('ferramentas'); }
    A segunda camada existe porque a primeira depende de uma configuração de
    empacotamento dar certo — e configuração de empacotamento é exatamente o
    tipo de coisa que quebra sem avisar.                                     */
-const ARQUIVOS_FABRICA = ['fabrica.py', 'cortes.py', 'ia_local.py', 'imagem3d.py'];
+const ARQUIVOS_FABRICA = ['fabrica.py', 'cortes.py', 'ia_local.py', 'imagem3d.py', 'anuncio_imagens.py'];
 
 function ehDentroDoAsar(c) {
   return /[\\/]app\.asar[\\/]/i.test(String(c || ''));
@@ -1543,6 +1543,87 @@ function imagem3dLimpar() {
   } catch (e) { return false; }
 }
 
+/* ---------------------------------------------- imagens do anúncio, grátis
+
+   Uma foto do produto entra; saem as peças de cada rede (feed, stories,
+   Facebook, Pinterest e a foto de fundo branco da Amazon). O FUNDO pode vir
+   de uma IA grátis da internet (Pollinations, sem chave e sem conta). Se ela
+   estiver fora do ar ou recusar por excesso de pedidos, o fundo vira a
+   própria foto desfocada: a peça sai do mesmo jeito.
+
+   A foto do produto nunca passa pela IA. Ela entra inteira, por cima. */
+const FUNDO_IA = process.env.JEV_FUNDO_IA || 'https://image.pollinations.ai/prompt/';
+
+function anuncioPy() { return path.join(pastaDaFabrica(), 'anuncio_imagens.py'); }
+
+function promptDoFundo(nome, cena) {
+  if (cena) return String(cena).slice(0, 300);
+  const n = String(nome || '').toLowerCase();
+  const lugar =
+    /cozinha|panela|pote|geladeira|tempero|faca|copo|garraf/.test(n) ? 'clean modern kitchen countertop' :
+    /maquiag|batom|pele|cabelo|perfume|creme|skin|unha/.test(n) ? 'elegant bathroom vanity with soft pink tones' :
+    /fone|celular|carregador|cabo|teclado|mouse|smart|caixa de som|bluetooth/.test(n) ? 'minimal desk setup with soft neon light' :
+    /pet|cachorro|gato|ração/.test(n) ? 'cozy living room floor with warm light' :
+    /academia|fitness|treino|garrafa|esport/.test(n) ? 'bright gym floor with natural light' :
+    /beb[eê]|infantil|brinquedo|criança/.test(n) ? 'soft pastel kids room' :
+    /carro|automotiv/.test(n) ? 'clean car interior dashboard' :
+    'modern living room table';
+  return 'empty ' + lugar + ', product photography backdrop, shallow depth of field, ' +
+         'soft natural light, copy space in the center, no people, no text, no logo';
+}
+
+async function anuncioImagens(dados, enviar) {
+  const d = dados || {};
+  const av = e => { try { if (enviar) enviar(e); } catch (x) {} };
+  const e = estado();
+  if (!e.python || !e.ffmpeg) return { ok: false, motivo: 'as ferramentas ainda não foram instaladas' };
+  if (!d.foto || !fs.existsSync(d.foto)) return { ok: false, motivo: 'falta a foto do produto' };
+  const py = anuncioPy();
+  if (!fs.existsSync(py)) return { ok: false, motivo: 'a peça de imagens não veio neste pacote' };
+
+  const saida = pasta('anuncios', nomeSeguro(d.nome, d.id || Date.now()));
+  let fundo = '';
+  if (d.fundoIA !== false) {
+    av({ tipo: 'passo', pct: 5, texto: 'pedindo o cenário a uma IA grátis' });
+    const semente = Math.floor(Math.random() * 99999);
+    const url = FUNDO_IA + encodeURIComponent(promptDoFundo(d.nome, d.cena)) +
+                '?width=1080&height=1920&nologo=true&seed=' + semente;
+    const destino = path.join(saida, 'cenario_ia.jpg');
+    try { await baixar(url, destino, MAX_FOTO); fundo = destino; }
+    catch (er) { av({ tipo: 'linha', texto: 'a IA grátis não respondeu agora; o fundo vai ser a própria foto' }); }
+  }
+
+  const pedido = path.join(saida, 'pedido.json');
+  fs.writeFileSync(pedido, JSON.stringify({
+    foto: d.foto, fundo, nome: d.nome || '', preco: d.preco || 0, de: d.de || 0,
+    loja: d.loja || '', cupom: d.cupom || '', saida
+  }), 'utf8');
+
+  return new Promise(resolve => {
+    const amb = Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', JEV_FFMPEG: e.ffmpeg });
+    const p = spawn(e.python, ['-u', py, '--dados', pedido], { env: amb });
+    let arquivos = [], sobra = '', ultima = '';
+    p.stdout.on('data', b => {
+      sobra += b.toString('utf8');
+      const partes = sobra.split(/\r?\n/); sobra = partes.pop();
+      for (const l of partes) {
+        const mp = l.match(/^PROGRESSO (\d+) (.*)$/);
+        if (mp) { av({ tipo: 'passo', pct: 10 + Number(mp[1]) * 0.9, texto: mp[2] }); continue; }
+        const ma = l.match(/^ARQUIVOS (.*)$/);
+        if (ma) { try { arquivos = JSON.parse(ma[1]); } catch (x) {} continue; }
+        if (l.trim()) ultima = l.trim();
+      }
+    });
+    p.stderr.on('data', b => { const t = b.toString('utf8').trim(); if (t) ultima = t.slice(-200); });
+    p.on('error', er => resolve({ ok: false, motivo: String(er && er.message) }));
+    p.on('close', () => {
+      const lista = arquivos.filter(a => a && a.caminho && fs.existsSync(a.caminho));
+      resolve({ ok: lista.length > 0, pasta: saida, arquivos: lista, fundoIA: !!fundo,
+                motivo: lista.length ? '' : (ultima || 'as imagens não saíram') });
+    });
+  });
+}
+
 module.exports = {
   estado, instalar, limpar, criar, parar, faxina,
   acharPython, acharFfmpeg, pythonServe, esquecerFerramentas,
@@ -1552,5 +1633,6 @@ module.exports = {
   iaEstado, iaInstalar, iaLimpar, iaLocalPy,
   destravarPth, temPip, prepararPython, pastaDoPython,
   imagem3dPy, imagem3dEstado, imagem3dInstalar, imagem3dGerar, imagem3dLimpar,
-  raiz, fabricaPy, cortesPy, baixar
+  raiz, fabricaPy, cortesPy, baixar,
+  anuncioImagens, anuncioPy, promptDoFundo
 };

@@ -329,6 +329,10 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('function vaMotivoCurto') ? true : 'não veio');
   ok('1.0.57: o detalhe de cada conta',
     html.includes('function vaHTMLContaDetalhe') && html.includes('Últimos 7 dias') ? true : 'não veio');
+  ok('1.0.58: a Shopee acha os produtos e já traz o link',
+    html.includes('function vaGarimpoShopee') && html.includes('shOfertas') ? true : 'não veio');
+  ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
+    html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
     html.includes("window.open(prodAfilEndereco") && !/prodEnviarAfiliado[\s\S]{0,400}fetch\(/.test(html)
       ? true : 'achei algo tentando postar sozinho');

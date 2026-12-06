@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   estInstalar:    ()               => ipcRenderer.invoke('est-instalar'),
   estCriar:       dados            => ipcRenderer.invoke('est-criar', dados),
   estParar:       ()               => ipcRenderer.invoke('est-parar'),
+  vaImagens:      dados            => ipcRenderer.invoke('va-imagens', dados),
   estEscolher:    qual             => ipcRenderer.invoke('est-escolher', qual),
   estMidiaProduto:url              => ipcRenderer.invoke('est-midia-produto', url),
   /* ---- Mercado Livre: você entra na conta na janela dele, uma vez ----
@@ -83,6 +84,7 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   shGuardarChave:  (id, segredo)   => ipcRenderer.invoke('sh-guardar-chave', id, segredo),
   shEsquecerChave: ()              => ipcRenderer.invoke('sh-esquecer-chave'),
   shGerar:         (lista, subId)  => ipcRenderer.invoke('sh-gerar', lista, subId),
+  shOfertas:       (op)            => ipcRenderer.invoke('sh-ofertas', op),
 
   /* ---- garimpo pelo Kalodata (você entra na conta uma vez) ---- */
   kaloEstado:     ()               => ipcRenderer.invoke('kalo-estado'),

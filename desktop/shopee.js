@@ -234,8 +234,50 @@ async function gerarVarios(lista, subId, aoAndar) {
            feitos: saida.filter(function (x){ return x.ok; }).length };
 }
 
+/* ------------------------------------------------------- as ofertas
+   A mesma Open API entrega a vitrine de afiliado: os produtos que pagam
+   comissão, com preço, vendas, nota, a foto e — o principal — o offerLink,
+   que JÁ É o link de afiliado da conta dona da chave. É assim que uma
+   "máquina" acha o produto e o link de uma vez só, sem ninguém abrir o app.
+   ordem: 'vendas' (mais vendidos), 'comissao' (maior comissão), 'relevancia'. */
+const Q_OFERTAS =
+  'query($keyword:String,$sortType:Int,$page:Int,$limit:Int,$listType:Int){' +
+  ' productOfferV2(keyword:$keyword,sortType:$sortType,page:$page,limit:$limit,listType:$listType){' +
+  '  nodes{ itemId productName price priceMin priceMax commissionRate commission sales ratingStar' +
+  '         imageUrl shopName productLink offerLink priceDiscountRate }' +
+  '  pageInfo{ page limit hasNextPage } } }';
+const ORDEM = { relevancia: 1, vendas: 2, comissao: 5 };
+
+function numero(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+
+async function buscarOfertas(op) {
+  const o = op || {};
+  const vars = {
+    sortType: ORDEM[o.ordem] || 2,
+    page: Math.max(1, numero(o.pagina) || 1),
+    limit: Math.min(50, Math.max(1, numero(o.limite) || 20))
+  };
+  if (o.palavra) vars.keyword = String(o.palavra).slice(0, 80);
+  const r = await pedir(Q_OFERTAS, vars);
+  if (!r.ok) return r;
+  const con = r.dados && r.dados.productOfferV2;
+  const nos = (con && con.nodes) || [];
+  const itens = nos.filter(function (n) { return n && n.offerLink && n.productName; }).map(function (n) {
+    const taxa = numero(n.commissionRate);          /* vem como 0.12 = 12% */
+    const preco = numero(n.priceMin) || numero(n.price);
+    return {
+      id: String(n.itemId || ''), nome: String(n.productName).trim(), preco: preco,
+      comissao: Math.round((taxa <= 1 ? taxa * 100 : taxa) * 10) / 10,
+      ganho: numero(n.commission), vendas: numero(n.sales), nota: numero(n.ratingStar),
+      capa: n.imageUrl || '', loja: n.shopName || '', url: n.productLink || '', link: n.offerLink,
+      desconto: numero(n.priceDiscountRate)
+    };
+  });
+  return { ok: true, itens: itens, temMais: !!(con && con.pageInfo && con.pageInfo.hasNextPage) };
+}
+
 module.exports = {
   guardarChave, lerChave, esquecerChave, pontaDaChave,
   assinar, limparSubId, recadoDoErro, recadoDeRede,
-  pedir, gerarLink, gerarVarios, estado, BASE
+  pedir, gerarLink, gerarVarios, estado, buscarOfertas, BASE
 };

@@ -654,6 +654,11 @@ ipcMain.handle('est-criar', async (_e, dados) => {
   try { return await estudio.criar(dados || {}, contaEstudio); }
   catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
 });
+ipcMain.handle('va-imagens', async (_e, dados) => {
+  if (!estudio || !estudio.anuncioImagens) return { ok: false, motivo: 'o estúdio não veio neste pacote' };
+  try { return await estudio.anuncioImagens(dados || {}, contaEstudio); }
+  catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
+});
 ipcMain.handle('est-parar', () => { try { return estudio ? estudio.parar() : false; } catch (e) { return false; } });
 
 /* ------------------------------------------------- a IA que põe a pessoa
@@ -696,6 +701,10 @@ ipcMain.handle('sh-guardar-chave', (_e, id, segredo) => {
 });
 ipcMain.handle('sh-esquecer-chave', () => {
   try { return shopee ? shopee.esquecerChave() : { ok:false, semPeca:true }; }
+  catch (e) { return { ok:false, motivo:String(e && e.message || e) }; }
+});
+ipcMain.handle('sh-ofertas', async (_e, op) => {
+  try { return shopee ? await shopee.buscarOfertas(op || {}) : { ok:false, semPeca:true }; }
   catch (e) { return { ok:false, motivo:String(e && e.message || e) }; }
 });
 ipcMain.handle('sh-gerar', async (_e, lista, subId) => {
@@ -832,11 +841,11 @@ ipcMain.handle('i3d-limpar', () => {
   try { return estudio ? estudio.imagem3dLimpar() : false; } catch (e) { return false; }
 });
 ipcMain.handle('i3d-abrir-pasta', (_e, caminho) => {
-  try { shell.showItemInFolder(caminho); return true; } catch (e) { return false; }
+  try { shell.showItemInFolder(path.normalize(String(caminho || ''))); return true; } catch (e) { return false; }
 });
 
 ipcMain.handle('est-abrir-pasta', (_e, caminho) => {
-  try { shell.showItemInFolder(caminho); return true; } catch (e) { return false; }
+  try { shell.showItemInFolder(path.normalize(String(caminho || ''))); return true; } catch (e) { return false; }
 });
 ipcMain.handle('est-guardar-como', async (_e, origem, sugestao) => {
   try {
@@ -906,7 +915,7 @@ ipcMain.handle('pia-criar', async (_e, dados) => {
 });
 ipcMain.handle('pia-parar', () => { try { return producaoIa ? producaoIa.pararEpisodio() : false; } catch (e) { return false; } });
 ipcMain.handle('pia-abrir-pasta', (_e, caminho) => {
-  try { shell.showItemInFolder(caminho); return true; } catch (e) { return false; }
+  try { shell.showItemInFolder(path.normalize(String(caminho || ''))); return true; } catch (e) { return false; }
 });
 
 /* ---------------- Fábrica de vídeos (porta 3140) ---------------- */
