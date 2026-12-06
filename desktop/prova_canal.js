@@ -78,6 +78,15 @@ fs.writeFileSync(EMBUTIDO,
 
   /* as peças novas desta versão têm que estar dentro do arquivo que chegou */
   console.log('\n5) o que essa versão prometeu veio dentro dela');
+  /* 1.0.55: o jogo JeVórtice e o módulo que administra ele */
+  ok('o motor do jogo JeVórtice veio',
+    html.includes('function iniciar(raiz, opc)') && html.includes('window.JVX = JVX') ? true : 'não veio');
+  ok('o módulo Jogo · JeVórtice veio, com cartão no início',
+    html.includes('function jogoCardHub') && html.includes('id="pg-jogo"') ? true : 'não veio');
+  ok('e a página do jogo está ligada na navegação',
+    html.includes('jogo:jogoRender') && html.includes("'meta','jogo'") ? true : 'não veio');
+  ok('a loja só vende visual e o anúncio dá prêmio',
+    html.includes('Visual não dá força') && html.includes('Ver anúncio (+3 selos)') ? true : 'não veio');
   ok('o garimpo pelo Kalodata veio', html.includes('Kalodata') ? true : 'não veio');
   ok('a função que guarda os materiais veio',
     html.includes('function pautaMateriais') ? true : 'não veio');
