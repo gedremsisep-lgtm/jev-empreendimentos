@@ -212,7 +212,7 @@ function vaLinkFinal(p, destId){
 }
 
 const VA = {
-  un:'produtos', aba:'gerar',
+  un:'produtos', aba:'contas', mais:false,
   prodKey:null, quem:'pessoa', persId:'aleatorio', estilo:'ugc', dur:10, detalhe:'', destino:null, ajustar:false,
   kitId:null,
   ordem:'com', preco:0, cat:'Todas',
@@ -552,14 +552,20 @@ async function vaRender(){
   if (!body) return;
   VA_TXT = {};
   vaDados();
-  const abas = [['produtos','Produtos','ti-shopping-bag'],['gerar','Gerar vídeo','ti-video-plus'],
+  const abas = [['contas','Contas e postagem','ti-users'],['lojas','Lojas de afiliado','ti-building-store'],
+                ['produtos','Produtos','ti-shopping-bag'],['gerar','Gerar vídeo','ti-video-plus'],
                 ['pers','Meu personagem','ti-user-plus'],['perfil','Perfil sem rosto','ti-user-check'],
-                ['plano','Plano de 30 dias','ti-calendar-check'],['kits','Meus kits','ti-folder'],
-                ['contas','Contas e postagem','ti-users'],['lojas','Lojas de afiliado','ti-building-store']];
-  let h = `<div class="al ai" style="margin-bottom:10px"><i class="ti ti-video"></i><div><b>Vídeos de anúncio sem aparecer.</b>
-      Escolha o produto, quem aparece e o estilo: o sistema monta o kit (gancho, fala, texto da imagem, texto do vídeo, frase na tela e legenda) e te leva no passo a passo até postar.</div></div>
+                ['plano','Plano de 30 dias','ti-calendar-check'],['kits','Meus kits','ti-folder']];
+  /* o dia a dia é só a lista Produtos do dia (no Catálogo), as contas e as lojas;
+     as ferramentas manuais ficam guardadas em "Mais ferramentas" */
+  const principais = ['contas','lojas'];
+  const avancado = !principais.includes(VA.aba);
+  const mostrar = abas.filter(([id]) => principais.includes(id) || VA.mais || avancado);
+  let h = `<div class="al ai" style="margin-bottom:10px"><i class="ti ti-video"></i><div><b>Os vídeos se fazem sozinhos.</b>
+      Use <b>Produzir</b> e <b>Publicar</b> na lista <b>Produtos do dia</b>, no Catálogo. Aqui ficam as suas contas e as lojas de afiliado.</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
-      ${abas.map(([id, n, ic]) => `<span class="chip ${VA.aba===id?'on':''}" onclick="vaIr('${id}')"><i class="ti ${ic}"></i> ${n}</span>`).join('')}
+      ${mostrar.map(([id, n, ic]) => `<span class="chip ${VA.aba===id?'on':''}" onclick="vaIr('${id}')"><i class="ti ${ic}"></i> ${n}</span>`).join('')}
+      <span class="chip" onclick="VA.mais=!VA.mais;${avancado ? "VA.aba='contas';" : ''}vaRender()"><i class="ti ti-tool"></i> ${VA.mais || avancado ? 'Esconder ferramentas manuais' : 'Mais ferramentas'}</span>
     </div><div id="va-corpo"></div>`;
   await vaHgEstado();
   body.innerHTML = h;
@@ -1442,9 +1448,11 @@ async function vaHTMLContas(){
       <td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.auto?'checked':''} onchange="vaContaAuto('${esc(c.id)}',this.checked)" style="width:16px;height:16px"> postar sozinho</label>
         <div class="tt">${vaPostadosHoje(c.id)} de ${num(d.postAuto.porDia)} hoje</div></td>
       <td style="white-space:nowrap">
+        <button class="btn sm gh" onclick="vaContaDetalhe('${esc(c.id)}')"><i class="ti ti-list"></i>${VA.contaAberta===c.id?'Fechar':'Detalhes'}</button>
         <button class="btn sm ${st===true?'gh':'gn'}" onclick="vaContaEntrar('${esc(c.id)}')"><i class="ti ti-login"></i>${st===true?'Abrir':'Entrar'}</button>
         <button class="ib" title="Sair desta conta no JeV" onclick="vaContaSair('${esc(c.id)}')"><i class="ti ti-logout"></i></button>
-        <button class="ib" title="Tirar da lista" onclick="vaContaRemover('${esc(c.id)}')"><i class="ti ti-trash"></i></button></td></tr>`;
+        <button class="ib" title="Tirar da lista" onclick="vaContaRemover('${esc(c.id)}')"><i class="ti ti-trash"></i></button></td></tr>
+      ${VA.contaAberta === c.id ? `<tr><td colspan="5" style="background:var(--bg2,#f6f6f4)">${vaHTMLContaDetalhe(c)}</td></tr>` : ''}`;
   }).join('');
 
   const contasCard = `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-users"></i>Minhas contas nas redes (${d.contas.length})</div><div class="bd">
@@ -1474,6 +1482,40 @@ async function vaHTMLContas(){
   </div></div>`;
 
   return hgCard + contasCard + autoCard;
+}
+
+/* o detalhe de uma conta: o que foi postado nela, quando e se deu certo */
+function vaContaPosts(contaId){
+  const out = [];
+  vaDados().kits.forEach(k => (k.posts || []).forEach(p => { if (p.conta === contaId) out.push(Object.assign({ prod:k.prodNome, kitId:k.id, destino:k.destino }, p)); }));
+  return out.sort((a, b) => (b.em || 0) - (a.em || 0));
+}
+function vaHTMLContaDetalhe(c){
+  const posts = vaContaPosts(c.id);
+  const ok = posts.filter(p => p.ok), erros = posts.filter(p => !p.ok);
+  const semana = Date.now() - 7 * 86400000;
+  const ult = ok[0];
+  const st = (VA.contaEst || {})[c.id];
+  const kpi = (lb, vl, sb) => `<div class="kc"><div class="lb">${lb}</div><div class="vl">${vl}</div>${sb ? `<div class="sb">${sb}</div>` : ''}</div>`;
+  return `<div style="padding:6px 2px">
+    <div class="kg" style="margin-bottom:10px">
+      ${kpi('Login', st === true ? 'logada' : st === false ? 'falta entrar' : '—', vaRede(c.rede).n)}
+      ${kpi('Postados hoje', vaPostadosHoje(c.id) + ' de ' + num(vaDados().postAuto.porDia), c.auto ? 'postar sozinho ligado' : 'postar sozinho desligado')}
+      ${kpi('Últimos 7 dias', ok.filter(p => (p.em || 0) >= semana).length, ok.length + ' no total')}
+      ${kpi('Falhas', erros.length, erros[0] ? esc(String(erros[0].recado || '').slice(0, 40)) : 'nenhuma')}
+    </div>
+    ${ult ? `<div class="tt" style="margin-bottom:6px">Último post: <b>${esc(ult.prod || '')}</b> em ${new Date(ult.em).toLocaleString('pt-BR')}</div>` : ''}
+    ${posts.length ? `<table><thead><tr><th>Quando</th><th>Produto</th><th>Loja</th><th>Resultado</th><th></th></tr></thead><tbody>
+      ${posts.slice(0, 12).map(p => `<tr><td class="tt">${p.em ? new Date(p.em).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : esc(p.dia || '')}</td>
+        <td>${esc(String(p.prod || '').slice(0, 50))}</td><td class="tt">${esc(vaDestino(p.destino).n)}</td>
+        <td>${p.ok ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado${p.talvez ? ' (confira)' : ''}</span>` : `<span class="st s-pend">${esc(p.recado || 'não postou')}</span>`}</td>
+        <td><button class="ib" title="Assistir" onclick="vaAssistirDoDia(${p.kitId})"><i class="ti ti-player-play"></i></button></td></tr>`).join('')}
+      </tbody></table>` : `<div class="tt">Nada postado nesta conta ainda.</div>`}
+  </div>`;
+}
+async function vaContaDetalhe(id){
+  VA.contaAberta = VA.contaAberta === id ? null : id;
+  const el = document.getElementById('va-corpo'); if (el) el.innerHTML = await vaHTMLContas();
 }
 
 async function vaContasChecar(){
@@ -1626,12 +1668,15 @@ async function vaDoDiaLista(forcar){
   /* os que mais pagam primeiro, mas a janela anda um pouco a cada dia
      para não repetir sempre os mesmos 10 */
   cand.sort((a, b) => (b.parte - a.parte) || (b.vendas - a.vendas));
-  const topo = cand.slice(0, 40);
+  /* primeiro os que já têm o SEU link: sem ele a comissão não é sua */
+  const comLink = cand.filter(p => p.link), semLink = cand.filter(p => !p.link);
+  const topo = comLink.slice(0, 40);
   const doAno = Math.floor((new Date(hoje() + 'T12:00:00') - new Date(hoje().slice(0,4) + '-01-01T12:00:00')) / 86400000);
   const ini = topo.length > 10 ? (doAno * 3) % topo.length : 0;
   const lista = [];
   for (let i = 0; i < topo.length && lista.length < 10; i++) lista.push(topo[(ini + i) % topo.length]);
-  lista.sort((a, b) => b.parte - a.parte);
+  for (let i = 0; i < semLink.length && lista.length < 10; i++) lista.push(semLink[i]);
+  lista.sort((a, b) => (!!b.link - !!a.link) || (b.parte - a.parte));
   D.dia = hoje(); D.keys = lista.map(p => p.key);
   await vaSalvar();
   return lista;
@@ -1708,62 +1753,156 @@ async function vaHTMLDoDiaTopo(){
   const custo = c ? ' · ≈ US$ ' + String(c.usd).replace('.', ',') : '';
   const avisos = [];
   if (vaSemChaveHg()) avisos.push(`falta a chave do Higgsfield para fazer o vídeo`);
+  else if (VA_DD.chaveRecusada) avisos.push(`o Higgsfield recusou a chave guardada (cole a chave nova)`);
   if (!contas) avisos.push(`nenhuma conta marcada para postar sozinho`);
   const linhas = lista.map((p, i) => {
     const dest = vaDestino(vaDestinoPadrao(p));
     const st = VA_DD.estado[p.key] || {};
     const kitHoje = vaDados().kits.find(k => k.prodKey === p.key && k.doDia && k.em === hoje());
     const feito = kitHoje && kitHoje.postadoEm;
+    const temVideo = !!(kitHoje && kitHoje.videoPath);
+    const k1 = `'${esc(p.key)}'`;
     const acao = st.rodando ? `<span class="tt"><i class="ti ti-loader-2"></i> ${esc(st.passo || 'trabalhando')}…</span>`
-      : feito ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado</span>`
-      : `<button class="btn sm gn" onclick="vaPublicarDoDia('${esc(p.key)}')"><i class="ti ${dest.ic}"></i>Publicar · ${esc(dest.n)}${esc(custo)}</button>`;
+      : feito ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado</span>
+          <button class="btn sm gh" onclick="vaAssistirDoDia(${kitHoje.id})"><i class="ti ti-player-play"></i>Assistir</button>`
+      : `${temVideo ? `<button class="btn sm gh" onclick="vaAssistirDoDia(${kitHoje.id})"><i class="ti ti-player-play"></i>Assistir</button>`
+                    : `<button class="btn sm gh" onclick="vaProduzirDoDia(${k1})"><i class="ti ti-video-plus"></i>Produzir${esc(custo)}</button>`}
+         <button class="btn sm gn" onclick="vaPublicarDoDia(${k1})" title="${temVideo ? 'Posta o vídeo pronto nas suas contas' : 'Produz o vídeo e já posta nas suas contas'}"><i class="ti ${dest.ic}"></i>Publicar · ${esc(dest.n)}</button>`;
     return `<tr><td style="width:26px;font-weight:700;color:var(--muted)">${i + 1}</td>
-      <td><b>${esc(String(p.nome).slice(0, 70))}</b><div class="tt">${esc(p.plataforma || (p.origem === 'produto' ? 'Seu produto' : ''))}${p.preco ? ' · ' + moeda(p.preco) : ''}${st.recado ? ' · ' + esc(st.recado) : ''}</div></td>
+      <td><b>${esc(String(p.nome).slice(0, 70))}</b><div class="tt">${esc(p.plataforma || (p.origem === 'produto' ? 'Seu produto' : ''))}${p.preco ? ' · ' + moeda(p.preco) : ''}
+        ${!p.link && p.origem !== 'produto' ? ` · <span class="st s-aw" style="cursor:pointer" title="Sem o seu link a comissão vai para outra pessoa" onclick="progForm(${p.id})"><i class="ti ti-link-off"></i> falta o seu link</span>` : ''}</div>
+        ${st.recado ? `<div class="tt" style="color:${st.erro ? 'var(--red)' : 'var(--muted)'}">${esc(st.recado)}${st.chave ? ` <a href="#" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200);return false"><b>Colar a chave nova</b></a>` : ''}</div>` : ''}</td>
       <td style="white-space:nowrap"><span class="tt">${esc(p.rotulo)}</span><div style="font-weight:700;color:var(--green)">${moeda(p.parte)}</div></td>
-      <td style="text-align:right;white-space:nowrap">${acao}
-        ${kitHoje && !st.rodando ? `<button class="ib" title="Ver o vídeo e a legenda" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaAbrirKit(${kitHoje.id}${kitHoje.videoPath?',4':''}),200)"><i class="ti ti-eye"></i></button>` : ''}</td></tr>`;
+      <td style="text-align:right;white-space:nowrap">${acao}</td></tr>`;
   }).join('');
   return `<div class="card" style="margin-bottom:12px;border:2px solid var(--green)"><div class="hd"><i class="ti ti-bolt"></i>Produtos do dia · ${lista.length} sugestões
       <span style="margin-left:auto;display:flex;gap:6px">
         <button class="btn sm gh" onclick="vaGarimpoDoDia(true)" ${VA_DD.garimpando?'disabled':''}><i class="ti ti-refresh"></i>${VA_DD.garimpando ? 'Buscando…' : 'Buscar produtos novos'}</button>
         <button class="btn sm gh" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200)"><i class="ti ti-users"></i>Contas</button></span></div><div class="bd">
     ${avisos.length ? `<div class="al aw" style="margin-bottom:8px"><i class="ti ti-alert-triangle"></i><div>Para o clique fazer tudo sozinho: ${avisos.join(' e ')}. <a href="#" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200);return false"><b>Resolver em Contas e postagem</b></a>.</div></div>` : ''}
-    ${lista.length ? `<div class="tt" style="margin-bottom:6px">Um clique em <b>Publicar</b> faz o roteiro, o vídeo com a pessoa e posta nas suas contas marcadas, com o seu link da loja.${c ? ' Cada vídeo custa cerca de US$ ' + String(c.usd).replace('.', ',') + ' (' + c.creditos + ' créditos) na Higgsfield.' : ''}</div>
+    ${lista.length ? `<div class="tt" style="margin-bottom:6px"><b>Produzir</b> faz tudo sozinho (pega a foto do produto, cria a pessoa, faz o vídeo) e te mostra o vídeo pronto para assistir. <b>Publicar</b> posta nas suas contas marcadas, com o seu link da loja.${c ? ' Cada vídeo custa cerca de US$ ' + String(c.usd).replace('.', ',') + ' (' + c.creditos + ' créditos) na Higgsfield.' : ''}</div>
       <table><tbody>${linhas}</tbody></table>`
       : `<div class="empty"><i class="ti ti-shopping-bag"></i><b>Ainda não há produtos para sugerir</b>Clique em <b>Buscar produtos novos</b> (Mercado Livre logado no JeV) ou adicione itens na Vitrine de afiliados.</div>`}
   </div></div>`;
 }
 function vaDoDiaUn(){ const el = document.querySelector('[data-va-dodia]'); return (el && el.getAttribute('data-va-dodia')) || 'produtos'; }
 
-/* o clique que faz tudo */
-async function vaPublicarDoDia(key){
+/* traduz o erro técnico para uma frase curta */
+function vaMotivoCurto(m){
+  const t = String(m || '');
+  if (/invalid credentials|recusou a chave|unauthori[sz]ed|\b401\b|\b403\b/i.test(t)){
+    VA_DD.chaveRecusada = true;
+    return { txt:'o Higgsfield recusou a chave guardada. Cole a chave nova em Contas e postagem.', chave:true };
+  }
+  if (/saldo|cr[eé]dito|insufficient|balance/i.test(t)) return { txt:'acabaram os créditos do Higgsfield.' };
+  return { txt: t.length > 140 ? t.slice(0, 140) + '…' : t };
+}
+function vaDoDiaKit(key){ return vaDados().kits.find(k => k.prodKey === key && k.doDia && k.em === hoje()); }
+
+/* PRODUZIR: roteiro + foto do anúncio + pessoa + vídeo. Não posta. */
+async function vaProduzirDoDia(key, depois){
   const st = VA_DD.estado[key] = { rodando:true, passo:'montando o roteiro' };
   const passo = t => { st.passo = t; vaDoDiaRedesenhar(); };
+  const erro = m => { const c = vaMotivoCurto(m); st.recado = c.txt; st.erro = true; st.chave = !!c.chave; };
   passo('montando o roteiro');
   try {
     const p = (await vaProdutos()).find(x => x.key === key);
-    if (!p){ st.recado = 'produto não encontrado'; return; }
-    const d = vaDados();
-    const n = d.kits.length;
-    const op = { quem:'pessoa', persId: d.personagens[0] ? d.personagens[0].id : 'aleatorio',
-                 estilo: VA_PLANO_ESTILOS[n % VA_PLANO_ESTILOS.length], dur:10, detalhe:'', destino:vaDestinoPadrao(p) };
-    const k = await vaCriarKit(p, op, null, { auto:true, doDia:true });
-    if (!vaTemHg() || vaSemChaveHg()){ st.recado = 'roteiro pronto; falta a chave do Higgsfield para o vídeo'; return; }
+    if (!p){ erro('produto não encontrado'); return null; }
+    let k = vaDoDiaKit(key);
+    if (k && k.videoPath) return k;
+    if (!k){
+      const d = vaDados(), n = d.kits.length;
+      const op = { quem:'pessoa', persId: d.personagens[0] ? d.personagens[0].id : 'aleatorio',
+                   estilo: VA_PLANO_ESTILOS[n % VA_PLANO_ESTILOS.length], dur:10, detalhe:'', destino:vaDestinoPadrao(p) };
+      k = await vaCriarKit(p, op, null, { auto:true, doDia:true });
+    }
+    if (!vaTemHg() || vaSemChaveHg()){ erro('falta a chave do Higgsfield. Cole em Contas e postagem.'); st.chave = true; return null; }
     passo('conferindo o custo');
     const o = await vaHgOrcarKit(k);
-    if (!o.ok){ st.recado = 'roteiro pronto; o vídeo não saiu: ' + o.motivo; return; }
+    if (!o.ok){ erro(o.motivo); return null; }
     const teto = num(vaPiloto().tetoDiaUsd) || 3;
     if (o.conta.usd > teto){
       st.rodando = false; st.recado = 'este vídeo custaria US$ ' + o.conta.usd + ', acima do seu teto de US$ ' + teto;
       vaDoDiaRedesenhar();
       confirmar('Fazer o vídeo mesmo assim?', 'Este vídeo custa cerca de US$ ' + o.conta.usd + ' (' + o.conta.creditos + ' créditos), acima do teto de US$ ' + teto + ' por vídeo.',
-        async () => { st.rodando = true; await vaPublicarDoDiaVideo(k, o.qualidade, st, passo); st.rodando = false; vaDoDiaRedesenhar(); });
-      return;
+        async () => { const r = await vaProduzirVideo(k, o.qualidade, key); if (r && depois) await depois(r); });
+      return null;
     }
-    await vaPublicarDoDiaVideo(k, o.qualidade, st, passo);
+    const r = await vaProduzirVideo(k, o.qualidade, key, true);
+    return r;
   } catch (e) {
-    st.recado = 'parou: ' + String(e && e.message || e);
+    erro('parou: ' + String(e && e.message || e)); return null;
   } finally { st.rodando = false; vaDoDiaRedesenhar(); }
+}
+async function vaProduzirVideo(k, qualidade, key, dentro){
+  const st = VA_DD.estado[key] = VA_DD.estado[key] || {};
+  st.rodando = true; st.erro = false; st.chave = false; st.recado = '';
+  st.passo = 'fazendo o vídeo (alguns minutos)'; vaDoDiaRedesenhar();
+  const d = (typeof hggApp === 'function') ? hggApp() : null;
+  if (d && d.hgAoAndar && !VA._ouvindoDD){ VA._ouvindoDD = true; d.hgAoAndar(x => { Object.values(VA_DD.estado).forEach(s => { if (s.rodando && /vídeo/.test(s.passo || '')) s.passo = 'fazendo o vídeo: ' + (x.texto || ''); }); vaDoDiaRedesenhar(); }); }
+  try {
+    const r = await vaHgGerarKit(k, qualidade);
+    if (!r.ok){ const c = vaMotivoCurto(r.motivo); st.recado = 'o vídeo não saiu: ' + c.txt; st.erro = true; st.chave = !!c.chave; return null; }
+    VA_DD.chaveRecusada = false;
+    st.recado = 'vídeo pronto' + (r.semFoto ? ' (sem a foto do anúncio: confira se o produto ficou igual)' : '');
+    toast('Vídeo pronto: ' + String(k.prodNome).slice(0, 40), 'ag');
+    if (!VA_DD._publicando) vaAssistirDoDia(k.id);
+    return k;
+  } finally { if (!dentro){ st.rodando = false; vaDoDiaRedesenhar(); } }
+}
+
+/* PUBLICAR: se o vídeo já está pronto, só posta; se não, produz e posta */
+async function vaPublicarDoDia(key){
+  const p = (await vaProdutos()).find(x => x.key === key);
+  if (p && !p.link && p.origem !== 'produto'){
+    const st = VA_DD.estado[key] = { recado:'falta o SEU link deste produto. Sem ele a comissão vai para outra pessoa.', erro:true };
+    vaDoDiaRedesenhar();
+    if (typeof progForm === 'function') progForm(p.id);
+    return;
+  }
+  let k = vaDoDiaKit(key);
+  if (!k || !k.videoPath){
+    VA_DD._publicando = true;
+    try { k = await vaProduzirDoDia(key, kk => vaPostarDoDia(kk, key)); } finally { VA_DD._publicando = false; }
+    if (!k) return;
+  }
+  await vaPostarDoDia(k, key);
+}
+async function vaPostarDoDia(k, key){
+  const st = VA_DD.estado[key] = VA_DD.estado[key] || {};
+  if (!vaContasPara(k).length){ st.recado = 'vídeo pronto. Marque uma conta em Contas e postagem para postar.'; st.erro = true; vaDoDiaRedesenhar(); return; }
+  st.rodando = true; st.passo = 'postando nas suas contas'; st.erro = false; vaDoDiaRedesenhar();
+  try {
+    const pr = await vaPostarNasContas(k);
+    st.recado = pr.resumo; st.erro = !pr.ok;
+    toast(vaCap(pr.resumo), pr.ok ? 'ag' : 'aw');
+  } finally { st.rodando = false; vaDoDiaRedesenhar(); }
+}
+
+/* ASSISTIR: só o vídeo e o que vai na legenda */
+function vaAssistirDoDia(id){
+  const k = vaDados().kits.find(x => x.id === id); if (!k) return;
+  const leg = (k.legenda || '') + (k.link ? '\n' + k.link : '') + '\n\n' + (k.hashtags || []).join(' ');
+  const posts = (k.posts || []).filter(x => x.ok).map(x => (x.nome || vaRede(x.rede).n)).join(', ');
+  modal(String(k.prodNome || 'Vídeo').slice(0, 60), 'ti-player-play',
+    `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+      ${k.videoPath ? `<video src="${esc(vaArquivoURL(k.videoPath))}" controls autoplay style="width:260px;max-height:70vh;border-radius:12px;background:#000"></video>`
+                    : `<div class="empty"><i class="ti ti-video-off"></i><b>O vídeo ainda não está pronto</b></div>`}
+      <div style="flex:1;min-width:220px">
+        <div class="tt" style="margin-bottom:4px">Frase na tela</div><div style="margin-bottom:10px"><b>${esc(k.frase || '')}</b></div>
+        <div class="tt" style="margin-bottom:4px">Legenda que vai no post</div>
+        <div style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin-bottom:10px">${esc(leg)}</div>
+        ${posts ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado em ${esc(posts)}</span>` : ''}
+      </div></div>`,
+    `${k.videoPath && !k.postadoEm ? `<button class="btn gn" onclick="closeModal('mk-form');vaPublicarDoDia('${esc(k.prodKey)}')"><i class="ti ti-send"></i>Publicar</button>` : ''}
+     ${k.videoPath && !k.postadoEm ? `<button class="btn gh" onclick="closeModal('mk-form');vaRefazerDoDia(${k.id})"><i class="ti ti-refresh"></i>Fazer outro vídeo</button>` : ''}
+     <button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>`, 'lg');
+}
+function vaRefazerDoDia(id){
+  const d = vaDados(); const k = d.kits.find(x => x.id === id); if (!k) return;
+  confirmar('Fazer outro vídeo?', 'O Higgsfield cobra de novo por um vídeo novo deste produto.', async () => {
+    k.doDia = false; await vaSalvar(); await vaProduzirDoDia(k.prodKey);
+  });
 }
 async function vaPublicarDoDiaVideo(k, qualidade, st, passo){
   passo('fazendo o vídeo na Higgsfield (alguns minutos)');

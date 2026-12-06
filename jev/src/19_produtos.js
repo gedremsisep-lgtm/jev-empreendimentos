@@ -451,33 +451,40 @@ async function prodTabAfiliados(un){
   }
   h += `</div></div>`;
 
-  h += `<div class="card"><div class="hd"><i class="ti ti-link"></i>Produtos filiados
+  /* cada produto já vira um ANÚNCIO pronto, no formato dos grupos de ofertas:
+     sirene + nome, preço, cupom, o link (o WhatsApp põe a foto sozinho a partir
+     dele), quem vende e o aviso de anúncio. Um clique abre o WhatsApp com tudo. */
+  const todos = f.prontos.map(p=>({ ficha:p.ficha, prod:p.produto, pronto:true }))
+    .concat(f.semLink.map(x=>({ ficha:x, prod:null, pronto:false })));
+  h += `<div class="card"><div class="hd"><i class="ti ti-brand-whatsapp"></i>Anúncios prontos para o WhatsApp
     ${f.prontos.length?`<span class="st s-ok">${f.prontos.length} pronto(s)</span>`:''}
-    ${f.semLink.length?`<span class="st s-aw">${f.semLink.length} sem link</span>`:''}
+    ${f.semLink.length?`<span class="st s-aw">${f.semLink.length} sem o seu link</span>`:''}
     <span class="sp"></span>
-    ${f.prontos.length?`<button class="btn gn sm" onclick="prodEnviarTodasAfiliados('${un}')">
-      <i class="ti ti-brand-whatsapp"></i>Enviar todas ao grupo</button>`:''}
+    ${f.prontos.length>1?`<button class="btn gh sm" onclick="prodEnviarTodasAfiliados('${un}')">
+      <i class="ti ti-brand-whatsapp"></i>Postar todos, um atrás do outro</button>`:''}
     </div><div class="bd">`;
-
-  if(!f.prontos.length && !f.semLink.length){
+  if(!todos.length){
     h += `<div class="empty"><i class="ti ti-link-off"></i><b>Nenhum produto filiado ainda</b>
-      Cadastre seus produtos de afiliado no Canal de Afiliado (Mídia → Afiliados) — assim que tiverem
-      o link, eles aparecem aqui prontos para enviar ao grupo.</div>`;
+      Use <b>Buscar produtos novos</b> em Produtos do dia (Mercado Livre logado no JeV): eles já chegam com o seu link.</div>`;
   } else {
-    h += `<table><thead><tr><th>Produto</th><th>Plataforma</th><th class="c">Status</th>
-      <th class="c no-print"></th></tr></thead><tbody>`;
-    f.prontos.forEach(p=>{
-      h += `<tr><td><b>${esc(p.nome)}</b></td><td class="tt">${esc(p.ficha.plataforma||'—')}</td>
-        <td class="c"><span class="st s-ok">Link pronto</span></td>
-        <td class="c no-print nowrap"><button class="btn xs gn" onclick="prodEnviarAfiliado('${p.id}','${un}')">
-          <i class="ti ti-brand-whatsapp"></i>Enviar</button></td></tr>`;
+    h += `<div class="tt" style="margin-bottom:10px">Clique em <b>Postar no WhatsApp</b>: o anúncio abre escrito no WhatsApp, você escolhe o grupo e envia. A foto do produto aparece sozinha a partir do link.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">`;
+    todos.forEach(x=>{
+      const fi = x.ficha;
+      const txt = prodAnuncioZap(fi, x.prod);
+      const capa = (x.prod && x.prod.capa) || fi.capa || '';
+      h += `<div style="background:#efeae2;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="background:#fff;border-radius:8px;padding:8px 10px;box-shadow:0 1px 1px rgba(0,0,0,.08);font-size:13px;line-height:1.45">
+          ${capa?`<img src="${esc(capa)}" style="width:100%;max-height:180px;object-fit:contain;border-radius:6px;background:#f6f6f6;margin-bottom:6px" onerror="this.remove()">`:''}
+          <div style="white-space:pre-wrap">${prodZapFormatado(txt)}</div></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <input placeholder="Cupom (opcional)" value="${esc(fi.cupom||'')}" style="width:130px" onchange="prodAfilCupom(${fi.id},this.value,'${un}')">
+          ${x.pronto
+            ? `<button class="btn gn" style="flex:1" onclick="prodEnviarAfiliado('${fi.id}','${un}')"><i class="ti ti-brand-whatsapp"></i>Postar no WhatsApp</button>`
+            : `<button class="btn gh" style="flex:1" onclick="progForm(${fi.id})" title="Sem o seu link a comissão vai para outra pessoa"><i class="ti ti-link-plus"></i>Falta o seu link · pôr agora</button>`}
+        </div></div>`;
     });
-    f.semLink.forEach(x=>{
-      h += `<tr style="opacity:.7"><td><b>${esc(x.produto)}</b></td><td class="tt">${esc(x.plataforma||'—')}</td>
-        <td class="c"><span class="st s-aw">Sem link</span></td>
-        <td class="c no-print tt">Gere o link no Canal de Afiliado</td></tr>`;
-    });
-    h += `</tbody></table>`;
+    h += `</div>`;
   }
   h += `</div></div>`;
 
@@ -513,15 +520,16 @@ async function prodEnviarAfiliado(id,un){
   const f = await zapFila();
   const item = f.prontos.find(x=>String(x.id)===String(id));
   if(!item) return;
-  try{ await navigator.clipboard.writeText(item.texto); }catch(e){}
-  window.open(prodAfilEndereco(item.texto), '_blank', 'noopener');
+  const texto = prodAnuncioZap(item.ficha, item.produto);
+  try{ await navigator.clipboard.writeText(texto); }catch(e){}
+  window.open(prodAfilEndereco(texto), '_blank', 'noopener');
   toast('WhatsApp aberto com a oferta escrita. Escolha o grupo e aperte enviar.','ag');
 }
 
 async function prodEnviarTodasAfiliados(un){
   const f = await zapFila();
   if(!f.prontos.length){ toast('Nenhum produto filiado com link pronto.','aw'); return; }
-  PRD_AFIL.deck = f.prontos;
+  PRD_AFIL.deck = f.prontos.map(p=>Object.assign({}, p, { texto: prodAnuncioZap(p.ficha, p.produto) }));
   PRD_AFIL.i = 0;
   PRD_AFIL.aberto = true;
   try{ await navigator.clipboard.writeText(PRD_AFIL.deck[0].texto); }catch(e){}
@@ -559,5 +567,35 @@ async function prodAfilProxima(un){
   } else {
     PRD_AFIL.aberto = false;
   }
+  prodTabAfiliados(un);
+}
+
+
+/* o anúncio no formato dos grupos de ofertas */
+function prodAnuncioZap(f, prod){
+  const nome = f.produto || (prod && prod.n) || '';
+  const preco = Number(f.preco) || Number(prod && prod.preco) || 0;
+  const de = Number(prod && prod.de) || 0;
+  const loja = f.plataforma || '';
+  let t = '🚨 ' + nome + '\n';
+  if (de && de > preco) t += '\n💵 De ~' + moeda(de) + '~ por *' + moeda(preco) + '*';
+  else if (preco)       t += '\n💵 *' + moeda(preco) + '*';
+  if (f.cupom) t += '\n🎟️ Cupom: ```' + String(f.cupom).trim().toUpperCase() + '```';
+  if (f.url) t += '\n' + f.url;
+  if (loja) t += '\n\nVendido ' + (/mercado livre|amazon|shopee|magalu|shein|temu|aliexpress|tiktok/i.test(loja) ? 'no ' : 'por ') + loja;
+  t += '\n\n(Anúncio)';
+  return t;
+}
+/* mostra o *negrito*, ~riscado~ e ```mono``` como o WhatsApp mostra */
+function prodZapFormatado(t){
+  return esc(t)
+    .replace(/```([^`]+)```/g, '<code style="background:#f0f0f0;padding:1px 4px;border-radius:3px">$1</code>')
+    .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
+    .replace(/~([^~\n]+)~/g, '<s>$1</s>')
+    .replace(/(https?:\/\/\S+)/g, '<span style="color:#027eb5">$1</span>');
+}
+async function prodAfilCupom(id, cupom, un){
+  const f = (await dbGetAll('programas')).find(x=>x.id===id); if(!f) return;
+  await dbPut('programas', Object.assign({}, f, { cupom: String(cupom||'').trim() }));
   prodTabAfiliados(un);
 }
