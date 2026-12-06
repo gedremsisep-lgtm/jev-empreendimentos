@@ -23,6 +23,9 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   await pg.evaluate(()=>go('produtos')); await pg.waitForTimeout(800);
   t('aba aparece em Produtos', await pg.locator('button.tab:has-text("Vídeos de anúncio")').count()===1);
   await pg.click('button.tab:has-text("Vídeos de anúncio")'); await pg.waitForTimeout(600);
+  t('abre nas Contas, com as ferramentas manuais guardadas', await pg.locator('text=Minhas contas nas redes').count()===1 && await pg.locator('.chip:has-text("Gerar vídeo")').count()===0);
+  await pg.click('.chip:has-text("Mais ferramentas")'); await pg.waitForTimeout(300);
+  await pg.evaluate(()=>vaIr('gerar')); await pg.waitForTimeout(600);
   t('escolhas aparecem', await pg.locator('text=Quem aparece').count()>0);
   t('8 estilos', await pg.evaluate(()=>VA_ESTILOS.length)===8);
   await pg.screenshot({path:'/tmp/va-1-escolhas.png'});
@@ -146,7 +149,7 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   await pg.selectOption('#va-ct-rede','tt'); await pg.fill('#va-ct-nome','@achadinhos'); await pg.click('button:has-text("Adicionar conta")'); await pg.waitForTimeout(500);
   await pg.selectOption('#va-ct-rede','ig'); await pg.fill('#va-ct-nome','@casa.ig'); await pg.click('button:has-text("Adicionar conta")'); await pg.waitForTimeout(500);
   t('duas contas na lista', await pg.evaluate(()=>vaDados().contas.length)===2);
-  await pg.click('td button.btn.sm >> nth=0'); await pg.waitForTimeout(300);
+  await pg.click('td button:has(.ti-login) >> nth=0'); await pg.waitForTimeout(300);
   t('Entrar abre a janela da rede na sessão daquela conta', await pg.evaluate(()=>window.__entrou && window.__entrou.plataforma==='tt' && !!window.__entrou.conta));
   await pg.screenshot({path:'/tmp/va-12-contas.png', fullPage:true});
   // postar sozinho: kit da TikTok Shop só vai para o TikTok
@@ -179,5 +182,35 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   t('acima do teto: pergunta antes de gastar', !caro.gerou && /acima do seu teto/.test(caro.st.recado) && await pg.locator('text=Fazer o vídeo mesmo assim?').count()===1, JSON.stringify(caro));
   await pg.evaluate(()=>{ try{closeModal('mk-form')}catch(e){} });
   t('sem erro de página (v2)', errs.length===0, errs.join(' | '));
+
+  // lojas de afiliado e Kwai só pelo celular (1.0.56)
+  await pg.evaluate(()=>vaIr('lojas')); await pg.waitForTimeout(500);
+  t('aba Lojas de afiliado aparece com 8 lojas', await pg.locator('#va-corpo tbody tr').count()===8);
+  t('botão Cadastrar em cada loja', await pg.locator('#va-corpo button:has-text("Cadastrar")').count()===8);
+  await pg.fill('#af-magalu','lojajev'); await pg.evaluate(()=>afilSalvarCodigos()); await pg.waitForTimeout(500);
+  t('código do Magalu guardado sem apagar a tag da Amazon', await pg.evaluate(()=>CFG.afiliado.magalu==='lojajev' && CFG.afiliado.amazon==='jevteste-20'));
+  t('Magalu aparece como cadastrado', await pg.locator('#va-corpo tr:has-text("Parceiro Magalu") >> text=cadastrado').count()===1);
+  await pg.screenshot({path:'/tmp/va-20-lojas.png', fullPage:true});
+  t('novos destinos no Gerar vídeo', await pg.evaluate(()=>['magalu','aliexpress','shein','temu'].every(id=>VA_DESTINOS.some(d=>d.id===id))));
+  t('Magalu vira destino pela plataforma', await pg.evaluate(()=>vaDestinoPadrao({origem:'afiliado',plataforma:'Magalu'})==='magalu'));
+  const kw = await pg.evaluate(async()=>{ const d=vaDados(); d.contas.push({id:'ckw',rede:'kwai',nome:'kwai teste',auto:true}); await vaSalvar(); const k=vaKit()||{destino:'proprio'}; return { auto: vaContasAuto().some(c=>c.id==='ckw'), para: vaContasPara({destino:'proprio'}).some(c=>c.id==='ckw') }; });
+  t('Kwai fora da postagem sozinha', !kw.auto && !kw.para, JSON.stringify(kw));
+  await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
+  t('Kwai mostra "só pelo celular"', await pg.locator('#va-corpo >> text=só pelo celular').count()>=1);
+
+  // 1.0.57: Produzir / Assistir / Publicar, sem passo a passo; detalhe da conta
+  await pg.evaluate(()=>{ VA_DD.estado={}; closeModal('mk-conf'); window.JeVDesktop.hgOrcar=async()=>({ok:true,orcamento:{creditos:10,usd:0.5},teto:5,passouDoTeto:false,qualidade:'barato'}); }); await pg.evaluate(()=>prdStab(vaDoDiaUn(),'cat')); await pg.waitForTimeout(800);
+  t('linha tem Produzir e Publicar, sem o olho', await pg.locator('[data-va-dodia] button:has-text("Produzir")').count()>=1 && await pg.locator('[data-va-dodia] .ti-eye').count()===0);
+  const pz = await pg.evaluate(async()=>{ window.__pub=[]; const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key)); window.JeVDesktop.hgGerar=async()=>({ok:true,arquivos:[{caminho:'C:\\JeV\\v3.mp4'}],recado:'ok'}); const k=await vaProduzirDoDia(alvo.key); return {video:k&&k.videoPath, pub:window.__pub.length, modal:document.getElementById('mk-form').classList.contains('on'), key:alvo.key}; });
+  t('Produzir faz o vídeo, não posta e abre o vídeo para assistir', pz.video==='C:\\JeV\\v3.mp4' && pz.pub===0 && pz.modal, JSON.stringify(pz));
+  await pg.evaluate(()=>closeModal('mk-form')); await pg.evaluate(()=>vaDoDiaRedesenhar()); await pg.waitForTimeout(600);
+  await pg.locator('[data-va-dodia]').screenshot({path:'/tmp/va-30-dodia.png'});
+  t('depois de produzir aparece Assistir', await pg.locator('[data-va-dodia] button:has-text("Assistir")').count()>=1);
+  const er = await pg.evaluate(async()=>{ const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key)); window.JeVDesktop.hgGerar=async()=>({ok:false,motivo:'O Higgsfield recusou a chave. (Invalid credentials)'}); await vaProduzirDoDia(alvo.key); return VA_DD.estado[alvo.key]; });
+  t('chave recusada vira frase curta com o caminho', er && er.chave && /Cole a chave nova/.test(er.recado), JSON.stringify(er));
+  await pg.evaluate(()=>{ prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
+  await pg.click('td button:has-text("Detalhes") >> nth=0'); await pg.waitForTimeout(400);
+  await pg.screenshot({path:'/tmp/va-31-conta.png', fullPage:true});
+  t('detalhe da conta mostra postados e a lista', await pg.locator('text=Últimos 7 dias').count()===1);
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
