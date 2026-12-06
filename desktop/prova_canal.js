@@ -331,6 +331,8 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('function vaHTMLContaDetalhe') && html.includes('Últimos 7 dias') ? true : 'não veio');
   ok('1.0.58: a Shopee acha os produtos e já traz o link',
     html.includes('function vaGarimpoShopee') && html.includes('shOfertas') ? true : 'não veio');
+  ok('1.0.59: sem anúncio, busca as fotos na internet e faz o carrossel',
+    html.includes('vaBuscarFotos') && html.includes('buscando fotos do produto na internet') ? true : 'não veio');
   ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
     html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',

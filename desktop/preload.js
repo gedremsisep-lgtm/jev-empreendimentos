@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   estCriar:       dados            => ipcRenderer.invoke('est-criar', dados),
   estParar:       ()               => ipcRenderer.invoke('est-parar'),
   vaImagens:      dados            => ipcRenderer.invoke('va-imagens', dados),
+  vaBuscarFotos:  dados            => ipcRenderer.invoke('va-buscar-fotos', dados),
   estEscolher:    qual             => ipcRenderer.invoke('est-escolher', qual),
   estMidiaProduto:url              => ipcRenderer.invoke('est-midia-produto', url),
   /* ---- Mercado Livre: você entra na conta na janela dele, uma vez ----

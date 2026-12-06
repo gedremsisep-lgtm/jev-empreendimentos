@@ -1543,6 +1543,74 @@ function imagem3dLimpar() {
   } catch (e) { return false; }
 }
 
+/* ------------------------------------------- fotos do produto pela internet
+
+   Quando o produto não tem anúncio guardado (veio do garimpo só com o nome),
+   o JeV procura o nome numa busca de imagens e baixa as primeiras fotos que
+   forem foto de verdade (JPG, PNG ou WebP, com tamanho de foto). Não abre
+   janela, não clica em nada: é um pedido simples, como o de qualquer
+   navegador. As fotos ficam na pasta do produto para não buscar de novo. */
+const BUSCA_FOTOS = process.env.JEV_BUSCA_FOTOS || 'https://www.bing.com/images/search?form=HDRSC2&q=';
+
+function ehFoto(c) {
+  try {
+    const fd = fs.openSync(c, 'r'); const b = Buffer.alloc(12); fs.readSync(fd, b, 0, 12, 0); fs.closeSync(fd);
+    if (b[0] === 0xFF && b[1] === 0xD8) return true;                               // JPG
+    if (b[0] === 0x89 && b.toString('ascii', 1, 4) === 'PNG') return true;          // PNG
+    if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return true;
+  } catch (e) {}
+  return false;
+}
+
+function enderecosDaBusca(html) {
+  const vistos = new Set(), lista = [];
+  for (const m of String(html || '').matchAll(/murl&quot;:&quot;(.*?)&quot;/g)) {
+    const u = m[1].replace(/&amp;/g, '&');
+    if (!/^https?:\/\//i.test(u) || /\.(svg|gif)(\?|$)/i.test(u) || /tiktok\.com\/api\/img/i.test(u)) continue;
+    const chave = u.replace(/[?#].*$/, '');
+    if (vistos.has(chave)) continue;
+    vistos.add(chave); lista.push(u);
+  }
+  return lista;
+}
+
+async function buscarFotos(dados, enviar) {
+  const d = dados || {};
+  const nome = String(d.nome || '').trim();
+  const quer = Math.max(1, Math.min(8, Number(d.n) || 5));
+  if (!nome) return { ok: false, arquivos: [], motivo: 'o produto não tem nome' };
+  const dir = path.join(raiz(), 'produtos', chaveDePasta('busca-' + nome));
+  fs.mkdirSync(dir, { recursive: true });
+  const ja = fs.readdirSync(dir).filter(a => /^foto-\d+\./.test(a)).map(a => path.join(dir, a))
+               .filter(c => ehFoto(c)).sort();
+  if (ja.length >= quer) return { ok: true, arquivos: ja.slice(0, quer), guardadas: true };
+
+  let html;
+  try { html = await pegarTexto(BUSCA_FOTOS + encodeURIComponent(nome)); }
+  catch (e) { return { ok: ja.length > 0, arquivos: ja, motivo: 'a busca de imagens não respondeu: ' + (e && e.message) }; }
+  const urls = enderecosDaBusca(html);
+  const feitas = ja.slice();
+  let n = feitas.length;
+  for (const u of urls) {
+    if (feitas.length >= quer) break;
+    n++;
+    if (enviar) try { enviar({ tipo: 'passo', pct: Math.round(feitas.length / quer * 100), texto: 'baixando fotos do produto (' + (feitas.length + 1) + ' de ' + quer + ')' }); } catch (x) {}
+    const destino = path.join(dir, 'foto-' + String(n).padStart(2, '0') + '.img');
+    try {
+      await baixar(u, destino, MAX_FOTO);
+      const t = fs.statSync(destino).size;
+      if (t < 12000 || !ehFoto(destino)) { try { fs.unlinkSync(destino); } catch (x) {} continue; }
+      const b = Buffer.alloc(4); const fd = fs.openSync(destino, 'r'); fs.readSync(fd, b, 0, 4, 0); fs.closeSync(fd);
+      const ext = b[0] === 0xFF ? '.jpg' : b[0] === 0x89 ? '.png' : '.webp';
+      const final = destino.replace(/\.img$/, ext);
+      fs.renameSync(destino, final);
+      feitas.push(final);
+    } catch (e) { try { fs.unlinkSync(destino); } catch (x) {} }
+  }
+  return { ok: feitas.length > 0, arquivos: feitas,
+           motivo: feitas.length ? '' : 'não achei foto deste produto nem na internet' };
+}
+
 /* ---------------------------------------------- imagens do anúncio, grátis
 
    Uma foto do produto entra; saem as peças de cada rede (feed, stories,
@@ -1596,7 +1664,8 @@ async function anuncioImagens(dados, enviar) {
   const pedido = path.join(saida, 'pedido.json');
   fs.writeFileSync(pedido, JSON.stringify({
     foto: d.foto, fundo, nome: d.nome || '', preco: d.preco || 0, de: d.de || 0,
-    loja: d.loja || '', cupom: d.cupom || '', saida
+    loja: d.loja || '', cupom: d.cupom || '', saida,
+    fotos: (Array.isArray(d.fotos) ? d.fotos : []).filter(c => c && fs.existsSync(c)).slice(0, 5)
   }), 'utf8');
 
   return new Promise(resolve => {
@@ -1634,5 +1703,5 @@ module.exports = {
   destravarPth, temPip, prepararPython, pastaDoPython,
   imagem3dPy, imagem3dEstado, imagem3dInstalar, imagem3dGerar, imagem3dLimpar,
   raiz, fabricaPy, cortesPy, baixar,
-  anuncioImagens, anuncioPy, promptDoFundo
+  anuncioImagens, anuncioPy, promptDoFundo, buscarFotos, enderecosDaBusca
 };
