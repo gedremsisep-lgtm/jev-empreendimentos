@@ -266,5 +266,49 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
              video: k && k.videoPath, recado: VA_DD.estado[alvo.key].recado };
   });
   t('sem anúncio: busca 5 fotos na internet, faz carrossel e vídeo', sa.busca===5 && sa.fotosImg===5 && sa.cenas===6 && sa.video==='C:\\JeV\\w-vertical.mp4' && /carrossel de 5/.test(sa.recado) && /internet/.test(sa.recado), JSON.stringify(sa));
+
+  // roteiro de 20 s nos produtos do dia
+  const r20 = await pg.evaluate(async()=>{
+    const p={nome:'Kit Organizador de Geladeira com 6 Potes',preco:49.9,benef:'Deixa a geladeira organizada em 5 minutos',vendas:12500,cat:'Casa'};
+    const est=VA_ESTILOS.find(e=>e.id==='ugc');
+    const f=vaFala20(est,p,vaGancho(est,p,0),'pessoa',VA_DESTINOS[0]);
+    const palavras=f.split(/\s+/).length;
+    const k=vaDados().kits.find(x=>x.doDia);
+    const rot=vaRoteiroGratis({fala:f,prodNome:p.nome,preco:p.preco});
+    const kit=vaMontarKit(p,{quem:'pessoa',estilo:'ugc',dur:20,destino:'ml'},0);
+    return {f, palavras, cenas:rot.cenas.length, mil:/12 mil/.test(f), preco:/49,90/.test(f), kitLonga: kit.fala.split(/\s+/).length, promptCurto: /10 seconds/.test(kit.video) };
+  });
+  t('roteiro de 20 s: 5 blocos, ~40-60 palavras, prova e preço', r20.palavras>=38 && r20.palavras<=62 && r20.mil && r20.preco && r20.cenas>=5, JSON.stringify(r20));
+  t('kit de 20 s: fala longa no vídeo grátis, prompt de 10 s na IA paga', r20.kitLonga>=38 && r20.promptCurto, JSON.stringify(r20));
+
+  // a apresentadora: instala na 1ª vez e o vídeo dela vira o principal
+  const ap = await pg.evaluate(async()=>{
+    closeModal('mk-form'); VA_DD.estado={};
+    const J=window.JeVDesktop; const ch={inst:0,criar:null};
+    let pronto=false;
+    J.estEstado=async()=>({pronto:true});
+    J.estMidiaBaixar=async()=>({ok:true,arquivos:[{caminho:'C:\\JeV\\foto.jpg'}]});
+    J.vaBuscarFotos=async(d)=>({ok:true,arquivos:['C:\\JeV\\b1.jpg','C:\\JeV\\b2.jpg']});
+    J.vaImagens=async(d)=>({ok:true,pasta:'C:\\JeV\\a',arquivos:[{caminho:'C:\\JeV\\a\\story_9x16.jpg',peca:'story_9x16',uso:'s'}]});
+    J.estCriar=async(d)=>({ok:true,arquivos:[{caminho:'C:\\JeV\\z-vertical.mp4',formato:'9:16'},{caminho:'C:\\JeV\\z-horizontal.mp4',formato:'16:9'}]});
+    J.aprEstado=async()=>({pronto, pode_instalar:true});
+    J.aprInstalar=async()=>{ ch.inst++; pronto=true; return {ok:true,estado:{pronto:true}}; };
+    J.aprCriar=async(d)=>{ ch.criar=d; return {ok:true,sincronia:true,arquivos:[{caminho:'C:\\JeV\\apr.mp4',formato:'9:16',sincronia:true}]}; };
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key);
+    return { inst:ch.inst, video:k&&k.videoPath, videos:k&&k.videos.length, apr:k&&k.apresentadora, cenas:ch.criar&&ch.criar.cenas.length,
+             fotos:ch.criar&&ch.criar.fotos.length, desc:!!(ch.criar&&ch.criar.descricao), dur:k&&k.dur, recado:VA_DD.estado[alvo.key].recado };
+  });
+  t('apresentadora: instala uma vez e o vídeo dela vira o principal', ap.inst===1 && ap.video==='C:\\JeV\\apr.mp4' && ap.apr && ap.videos===3 && /apresentadora/.test(ap.recado), JSON.stringify(ap));
+  t('apresentadora: recebe o roteiro de 20 s, as fotos e o rosto', ap.cenas>=5 && ap.fotos===3 && ap.desc && ap.dur===20, JSON.stringify(ap));
+  const ap2 = await pg.evaluate(async()=>{
+    closeModal('mk-form'); VA_DD.estado={};
+    const J=window.JeVDesktop; J.aprEstado=async()=>({pronto:false,pode_instalar:false,motivo:'precisa de placa de vídeo NVIDIA'});
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key); return { video:k&&k.videoPath, motivo:k&&k.aprMotivo };
+  });
+  t('sem placa NVIDIA: sai o vídeo com as fotos, sem travar', ap2.video==='C:\\JeV\\z-vertical.mp4' && /NVIDIA/.test(ap2.motivo||''), JSON.stringify(ap2));
+  await pg.evaluate(()=>{ closeModal('mk-form'); prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
+  t('Contas mostra a chave da apresentadora', await pg.locator('#va-corpo >> text=Apresentadora falando do produto').count()===1);
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
