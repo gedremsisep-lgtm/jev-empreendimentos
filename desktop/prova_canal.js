@@ -314,15 +314,21 @@ fs.writeFileSync(EMBUTIDO,
   ok('a aba Afiliados entrou em Produtos e Vendas',
     html.includes('async function prodTabAfiliados') &&
     html.includes("onclick=\"prdStab('${un}','afil')\"") ? true : 'não veio');
-  ok('ela mostra os produtos filiados e a plataforma de cada um',
-    html.includes('Produtos filiados') && html.includes('p.ficha.plataforma') ? true : 'não veio');
+  ok('1.0.57: cada produto vira um anúncio pronto para o WhatsApp',
+    html.includes('Anúncios prontos para o WhatsApp') && html.includes('function prodAnuncioZap') &&
+    html.includes('(Anúncio)') ? true : 'não veio');
   ok('o cadastro de grupo do WhatsApp veio, reaproveitando o das Ofertas',
     html.includes('Grupos do WhatsApp') && html.includes('async function prodAddGrupoAfil') &&
     html.includes('ofCfg') ? true : 'não veio');
   ok('o envio de uma oferta e de todas para o grupo veio',
     html.includes('async function prodEnviarAfiliado') &&
     html.includes('async function prodEnviarTodasAfiliados') &&
-    html.includes('Enviar todas ao grupo') ? true : 'não veio');
+    html.includes('Postar no WhatsApp') ? true : 'não veio');
+  ok('1.0.57: Produzir e Publicar na lista do dia, com o vídeo para assistir',
+    html.includes('async function vaProduzirDoDia') && html.includes('function vaAssistirDoDia') &&
+    html.includes('function vaMotivoCurto') ? true : 'não veio');
+  ok('1.0.57: o detalhe de cada conta',
+    html.includes('function vaHTMLContaDetalhe') && html.includes('Últimos 7 dias') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
     html.includes("window.open(prodAfilEndereco") && !/prodEnviarAfiliado[\s\S]{0,400}fetch\(/.test(html)
       ? true : 'achei algo tentando postar sozinho');
