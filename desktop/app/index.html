@@ -909,7 +909,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.57';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.58';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -29099,6 +29099,7 @@ async function vaProdutos(){
     out.push({ key:'a'+p.id, origem:'afiliado', id:p.id, nome:p.produto, cat:p.nicho || p.plataforma || '',
                plataforma:p.plataforma || '', preco, perc, parte: preco * perc / 100,
                link:p.url || '', benef:p.beneficio || '', vendas: num((p.rel && p.rel.vendas) != null ? p.rel.vendas : p.vendas),
+               capa:p.capa || '', linkLoja:p.linkLoja || '', nota:num(p.nota),
                rotulo:'Sua parte', em:p._ts || 0 });
   });
   return out;
@@ -29294,7 +29295,7 @@ async function vaCriarKit(p, op, planoDia, extra){
   const t = vaMontarKit(p, op, idx);
   const kit = Object.assign({
     id: vaNovoId(), em: hoje(), prodKey:p.key, prodNome:p.nome, preco:p.preco, parte:p.parte, perc:p.perc,
-    rotulo:p.rotulo, link:vaLinkFinal(p, t.destino), linkLoja:p.link || '', plataforma:p.plataforma || '',
+    rotulo:p.rotulo, link:vaLinkFinal(p, t.destino), linkLoja:p.linkLoja || p.link || '', capa:p.capa || '', plataforma:p.plataforma || '',
     quem:op.quem, persId:op.persId, estilo:op.estilo, dur:op.dur || 10, detalhe:op.detalhe || '', idxGancho:idx,
     ...t, passo:1, imagemPath:'', fotoPath:'', confere:[], videoPath:'', postadoEm:null, planoDia: planoDia || null
   }, extra || {});
@@ -29420,7 +29421,27 @@ async function vaRender(){
   if (VA.aba === 'plano')    corpo.innerHTML = await vaHTMLPlano();
   if (VA.aba === 'kits')     corpo.innerHTML = vaHTMLKits();
   if (VA.aba === 'contas')   { corpo.innerHTML = await vaHTMLContas(); vaContasChecar(); }
-  if (VA.aba === 'lojas')    corpo.innerHTML = vaHTMLLojas();
+  if (VA.aba === 'lojas')    { corpo.innerHTML = vaHTMLLojas(); if (!VA.shEst) vaShEstado(false); }
+}
+
+async function vaShEstado(forcar){
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.shEstado){ VA.shEst = { semPeca:true }; }
+  else { try { VA.shEst = await app.shEstado(); } catch (e) { VA.shEst = { temChave:false }; } }
+  if (VA.aba === 'lojas' && document.getElementById('va-corpo')) document.getElementById('va-corpo').innerHTML = vaHTMLLojas();
+}
+async function vaShGuardar(){
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.shGuardarChave){ toast('Isto funciona no aplicativo do Windows.', 'aw'); return; }
+  const a = document.getElementById('va-sh-id'), b = document.getElementById('va-sh-seg');
+  const id = String(a && a.value || '').trim(), sg = String(b && b.value || '').trim();
+  if (!id || !sg){ toast('Cole o App ID e o Secret.', 'aw'); return; }
+  const r = await app.shGuardarChave(id, sg);
+  if (a) a.value = ''; if (b) b.value = '';
+  if (!r || !r.ok){ toast((r && r.motivo) || 'Não consegui guardar a chave.', 'aw'); return; }
+  await vaShEstado(true);
+  if (VA.shEst && VA.shEst.valendo){ toast('Chave da Shopee funcionando. Buscando os produtos…', 'ag'); vaGarimpoDoDia(true); }
+  else toast((VA.shEst && VA.shEst.recado) || 'Chave guardada.', 'aw');
 }
 
 /* ------------------------------------------------ aba Lojas de afiliado
@@ -29445,7 +29466,20 @@ function vaHTMLLojas(){
         <button class="btn sm gh" onclick="abrirFora('${p.painel}')"><i class="ti ti-external-link"></i>Painel</button></td></tr>`;
   }).join('');
   const redes = (typeof PROG_CATALOGO === 'object') ? PROG_CATALOGO.filter(x => x.t === 'Rede' || x.n === 'Hotmart') : [];
-  return `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-building-store"></i>Lojas de afiliado (${feitos} de ${ids.length} com código)
+  const sh = VA.shEst || {};
+  const shCard = `<div class="card" style="margin-bottom:10px;border:2px solid #EE4D2D"><div class="hd"><i class="ti ti-shopping-bag" style="color:#EE4D2D"></i>Shopee: achar os produtos e gerar o seu link sozinho</div><div class="bd">
+    ${sh.temChave ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="st ${sh.valendo?'s-ok':'s-pend'}"><i class="ti ${sh.valendo?'ti-circle-check':'ti-alert-circle'}"></i> ${sh.valendo ? 'Chave funcionando: os produtos da Shopee chegam com o seu link' : esc(sh.recado || 'Chave guardada, mas a Shopee não aceitou')}</span>
+        <button class="btn sm gh" onclick="vaShEstado(true)"><i class="ti ti-refresh"></i>Testar de novo</button>
+        <button class="btn sm gn" onclick="vaGarimpoDoDia(true)"><i class="ti ti-search"></i>Buscar produtos agora</button></div>`
+    : `<div class="tt" style="margin-bottom:8px">Entre no <a href="#" onclick="abrirFora('https://affiliate.shopee.com.br/');return false"><b>painel de afiliados da Shopee</b></a>, abra o menu <b>Open API</b>, peça o acesso e copie o <b>App ID</b> e o <b>Secret</b>. Com eles, o JeV busca todo dia os produtos que mais vendem e que mais pagam, já com o SEU link. Fica guardado só neste computador.</div>
+      <div class="fr3" style="align-items:end">
+        <div class="fg"><label>App ID</label><input id="va-sh-id" autocomplete="off" spellcheck="false"></div>
+        <div class="fg"><label>Secret</label><input id="va-sh-seg" type="password" autocomplete="off" spellcheck="false"></div>
+        <div class="fg"><button class="btn gn" onclick="vaShGuardar()"><i class="ti ti-device-floppy"></i>Guardar a chave</button></div></div>
+      ${sh.semPeca ? `<div class="tt">Funciona no aplicativo do Windows.</div>` : ''}`}
+  </div></div>`;
+  return shCard + `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-building-store"></i>Lojas de afiliado (${feitos} de ${ids.length} com código)
       <span class="sp"></span><button class="btn sm gn" onclick="afilSalvarCodigos()"><i class="ti ti-device-floppy"></i>Salvar os códigos</button></div><div class="bd">
     <div class="tt" style="margin-bottom:8px">1. Clique em <b>Cadastrar</b> e faça o cadastro no site da loja (pede CPF, conta no banco e o aceite dos termos: é você quem faz).
       2. Quando for aprovado, copie o seu código ou tag do painel e cole aqui. 3. Cada loja vira um <b>destino</b> no Gerar vídeo, e a legenda sai com o aviso de publicidade.</div>
@@ -29635,6 +29669,10 @@ function vaApagarKit(id){
   });
 }
 
+function vaAbrirArquivo(c){
+  const d = (typeof APP === 'function') ? APP() : null;
+  if (d && d.estAbrirPasta) d.estAbrirPasta(c); else toast('Isso abre no aplicativo do Windows.', 'aw');
+}
 function vaArquivoURL(caminho){
   if (!caminho) return '';
   return 'file:///' + String(caminho).replace(/\\/g, '/').replace(/^\/+/, '');
@@ -29666,10 +29704,10 @@ async function vaGarantirFoto(k){
   if (k.imagemPath && /[\\/]/.test(k.imagemPath)) return k.imagemPath;
   const d = (typeof APP === 'function') ? APP() : null;
   const url = k.linkLoja || k.link;
-  if (!d || !d.estMidiaBaixar || !url) return '';
-  VA.hg.passo = 'baixando a foto do anúncio'; vaRender();
+  if (!d || !d.estMidiaBaixar || (!url && !k.capa)) return '';
+  VA.hg.passo = 'baixando a foto do anúncio'; if (document.getElementById('va-corpo')) vaRender();
   let r;
-  try { r = await d.estMidiaBaixar({ chave:'va-' + k.prodKey + '-' + k.prodNome, nome:k.prodNome, urls:[url] }); }
+  try { r = await d.estMidiaBaixar({ chave:'va-' + k.prodKey + '-' + k.prodNome, nome:k.prodNome, urls: url ? [url] : [], imagens: k.capa ? [k.capa] : [] }); }
   catch (e) { r = null; }
   const f = r && (r.arquivos || []).map(a => a.caminho).find(c => /\.(jpe?g|png|webp)$/i.test(c));
   if (f){ k.fotoPath = f; await vaSalvar(); }
@@ -30265,14 +30303,21 @@ async function vaHTMLContas(){
   const app = (typeof APP === 'function') ? APP() : null;
   const temApp = !!(app && app.pubEntrar);
   const e = VA.hgEst || {};
-  const hgCard = `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-key"></i>Higgsfield (faz o vídeo com a pessoa)</div><div class="bd">
+  const gr = vaMotor() === 'gratis';
+  const motorCard = `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-video"></i>Quem faz os vídeos e as imagens</div><div class="bd">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ${gr ? 'gn' : 'gh'}" onclick="vaMotorMudar('gratis')"><i class="ti ${gr ? 'ti-circle-check' : 'ti-device-desktop'}"></i>Grátis, no seu computador</button>
+      <button class="btn ${gr ? 'gh' : 'gn'}" onclick="vaMotorMudar('higgsfield')"><i class="ti ${gr ? 'ti-user' : 'ti-circle-check'}"></i>Higgsfield (pessoa apresentando, pago)</button></div>
+    <div class="tt" style="margin-top:8px">${gr ? 'Sem crédito: a foto real do produto, cenário feito por IA grátis, voz de IA no computador. Saem 3 vídeos (Reels/TikTok, YouTube, feed) e 6 imagens (Instagram, Stories, Facebook, Pinterest e a foto de fundo branco da Amazon).' : 'Cada vídeo gasta créditos da Higgsfield. Acima do seu teto o JeV pergunta antes.'}</div>
+  </div></div>`;
+  const hgCard = motorCard + (gr ? '' : `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-key"></i>Higgsfield (faz o vídeo com a pessoa)</div><div class="bd">
     ${e.semPeca ? `<div class="al aw"><i class="ti ti-info-circle"></i><div>Isto funciona no aplicativo do Windows. Se você já está nele, atualize o programa.</div></div>`
       : e.temChave ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span class="st ${e.pronto?'s-ok':'s-pend'}"><i class="ti ${e.pronto?'ti-circle-check':'ti-alert-circle'}"></i> ${e.pronto ? 'Chave funcionando' : esc(e.recado || 'Chave guardada, mas não respondeu')}${e.chave ? ' · …' + esc(String(e.chave)) : ''}</span>
           <button class="btn sm gh" onclick="vaHgEstado(true).then(vaRender)"><i class="ti ti-refresh"></i>Testar de novo</button>
           <button class="btn sm gh" onclick="vaHgChaveEsquecer()"><i class="ti ti-trash"></i>Tirar a chave</button></div>`
       : vaHTMLChaveHg(false)}
-  </div></div>`;
+  </div></div>`);
 
   const linhas = d.contas.map(c => {
     const r = vaRede(c.rede);
@@ -30526,14 +30571,52 @@ async function vaDoDiaLista(forcar){
 }
 
 /* renova a Vitrine pelo hub de afiliados do Mercado Livre, sem tela */
+/* a Shopee entrega o produto JÁ com o link de afiliado (offerLink) pela
+   Open API — é o mesmo que as "máquinas" de oferta fazem. Precisa da chave
+   do painel de afiliados da Shopee (Lojas de afiliado → Shopee). */
+async function vaGarimpoShopee(manual){
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.shOfertas) return { ok:false, n:0, motivo:'atualize o aplicativo do Windows' };
+  let est = null; try { est = app.shEstado ? await app.shEstado() : null; } catch (e) {}
+  if (est && est.temChave === false) return { ok:false, n:0, semChave:true };
+  const achados = [];
+  for (const ordem of ['vendas', 'comissao']){
+    let r; try { r = await app.shOfertas({ ordem, limite:30 }); } catch (e) { r = { ok:false, motivo:String(e && e.message || e) }; }
+    if (!r || !r.ok){ return { ok:false, n:0, motivo:(r && r.motivo) || 'a Shopee não respondeu' }; }
+    (r.itens || []).forEach(x => { if (!achados.some(a => a.id === x.id)) achados.push(x); });
+  }
+  const fichas = await dbGetAll('programas').catch(()=>[]);
+  let n = 0;
+  for (const x of achados){
+    const nome = String(x.nome).slice(0, 120);
+    const velha = fichas.find(f => (x.id && f.shopeeId === x.id) || String(f.produto || '').trim().toLowerCase() === nome.toLowerCase());
+    const dados = { produto:nome, plataforma:'Shopee', url:x.link, linkLoja:x.url, capa:x.capa, preco:x.preco,
+                    comissao:x.comissao, vendas:x.vendas, nota:x.nota, shopeeId:x.id, ativo:true,
+                    beneficio: velha && velha.beneficio || '', nicho: velha && velha.nicho || '' };
+    if (velha) await dbPut('programas', Object.assign({}, velha, dados));
+    else { await dbAdd('programas', dados); n++; }
+  }
+  return { ok:true, n, total:achados.length };
+}
+
 async function vaGarimpoDoDia(manual){
   const app = (typeof APP === 'function') ? APP() : null;
   const D = vaDoDiaDados();
   if (VA_DD.garimpando) return { ok:false };
+  if (manual || String(D.garimpoSh || '').slice(0, 10) !== hoje()){
+    VA_DD.garimpando = true; vaDoDiaRedesenhar();
+    let s; try { s = await vaGarimpoShopee(manual); } catch (e) { s = { ok:false, motivo:String(e && e.message || e) }; }
+    VA_DD.garimpando = false;
+    D.garimpoSh = hoje() + (s.ok ? ':ok' : '');
+    if (s.ok){ await vaDoDiaLista(true); if (manual) toast(s.total + ' produtos da Shopee com o seu link (' + s.n + ' novos).', 'ag'); }
+    else if (manual && s.semChave) toast('Para eu achar os produtos da Shopee e gerar o seu link, cole a chave da Shopee em Lojas de afiliado.', 'aw');
+    else if (manual && s.motivo) toast('Shopee: ' + s.motivo, 'aw');
+    await vaSalvar(); vaDoDiaRedesenhar();
+  }
   if (!app || !app.mlGarimpar){ if (manual) toast('Buscar produtos novos sozinho funciona no aplicativo do Windows.', 'aw'); return { ok:false }; }
   if (!manual && D.garimpo === hoje()) return { ok:false };
   try { const st = app.mlEstado ? await app.mlEstado() : null;
-        if (st && st.conectado === false){ if (manual){ toast('Entre no Mercado Livre pelo JeV uma vez (Mídia → Mercado Livre) para eu buscar sozinho.', 'aw'); } D.garimpo = hoje(); await vaSalvar(); return { ok:false }; } } catch (e) {}
+        if (st && st.conectado === false){ if (manual && D.garimpoSh !== hoje() + ':ok'){ toast('Entre no Mercado Livre pelo JeV uma vez (Mídia → Mercado Livre) para eu buscar sozinho.', 'aw'); } D.garimpo = hoje(); await vaSalvar(); return { ok:false }; } } catch (e) {}
   VA_DD.garimpando = true; vaDoDiaRedesenhar();
   let r;
   try { r = await app.mlGarimpar((typeof ML !== 'undefined' && ML.filtros) || {}); } catch (e) { r = { ok:false, motivo:String(e && e.message || e) }; }
@@ -30586,16 +30669,18 @@ async function vaDoDiaNoTopo(un){
   box.innerHTML = await vaHTMLDoDiaTopo();
   /* uma vez por dia, renova a lista sozinho (só se o ML estiver logado) */
   if (vaDoDiaDados().garimpo !== hoje() && !VA_DD.garimpando) setTimeout(() => vaGarimpoDoDia(false).catch(()=>{}), 1500);
-  if (!VA_DD.custo && !vaSemChaveHg()) vaDoDiaCusto().then(c => { if (c) vaDoDiaRedesenhar(); }).catch(()=>{});
+  if (vaMotor() === 'higgsfield' && !VA_DD.custo && !vaSemChaveHg()) vaDoDiaCusto().then(c => { if (c) vaDoDiaRedesenhar(); }).catch(()=>{});
 }
 
 async function vaHTMLDoDiaTopo(){
   const lista = await vaDoDiaLista(false);
   const contas = vaContasAuto().length;
   const c = VA_DD.custo;
-  const custo = c ? ' · ≈ US$ ' + String(c.usd).replace('.', ',') : '';
+  const pago = vaMotor() === 'higgsfield';
+  const custo = (pago && c) ? ' · ≈ US$ ' + String(c.usd).replace('.', ',') : '';
   const avisos = [];
-  if (vaSemChaveHg()) avisos.push(`falta a chave do Higgsfield para fazer o vídeo`);
+  if (!pago) {}
+  else if (vaSemChaveHg()) avisos.push(`falta a chave do Higgsfield para fazer o vídeo`);
   else if (VA_DD.chaveRecusada) avisos.push(`o Higgsfield recusou a chave guardada (cole a chave nova)`);
   if (!contas) avisos.push(`nenhuma conta marcada para postar sozinho`);
   const linhas = lista.map((p, i) => {
@@ -30623,7 +30708,7 @@ async function vaHTMLDoDiaTopo(){
         <button class="btn sm gh" onclick="vaGarimpoDoDia(true)" ${VA_DD.garimpando?'disabled':''}><i class="ti ti-refresh"></i>${VA_DD.garimpando ? 'Buscando…' : 'Buscar produtos novos'}</button>
         <button class="btn sm gh" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200)"><i class="ti ti-users"></i>Contas</button></span></div><div class="bd">
     ${avisos.length ? `<div class="al aw" style="margin-bottom:8px"><i class="ti ti-alert-triangle"></i><div>Para o clique fazer tudo sozinho: ${avisos.join(' e ')}. <a href="#" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200);return false"><b>Resolver em Contas e postagem</b></a>.</div></div>` : ''}
-    ${lista.length ? `<div class="tt" style="margin-bottom:6px"><b>Produzir</b> faz tudo sozinho (pega a foto do produto, cria a pessoa, faz o vídeo) e te mostra o vídeo pronto para assistir. <b>Publicar</b> posta nas suas contas marcadas, com o seu link da loja.${c ? ' Cada vídeo custa cerca de US$ ' + String(c.usd).replace('.', ',') + ' (' + c.creditos + ' créditos) na Higgsfield.' : ''}</div>
+    ${lista.length ? `<div class="tt" style="margin-bottom:6px">${pago ? `<b>Produzir</b> faz tudo sozinho (pega a foto do produto, cria a pessoa, faz o vídeo) e te mostra o vídeo pronto para assistir.` : `<b>Produzir</b> faz tudo sozinho e <b>de graça</b>, no seu computador: pega a foto do produto, cria o cenário com IA grátis, faz o vídeo com voz e legenda (Reels, YouTube e feed) e as imagens do anúncio para Instagram, Facebook, Stories, Pinterest e Amazon.`} <b>Publicar</b> posta nas suas contas marcadas, com o seu link da loja.${(pago && c) ? ' Cada vídeo custa cerca de US$ ' + String(c.usd).replace('.', ',') + ' (' + c.creditos + ' créditos) na Higgsfield.' : ''}</div>
       <table><tbody>${linhas}</tbody></table>`
       : `<div class="empty"><i class="ti ti-shopping-bag"></i><b>Ainda não há produtos para sugerir</b>Clique em <b>Buscar produtos novos</b> (Mercado Livre logado no JeV) ou adicione itens na Vitrine de afiliados.</div>`}
   </div></div>`;
@@ -30640,6 +30725,63 @@ function vaMotivoCurto(m){
   if (/saldo|cr[eé]dito|insufficient|balance/i.test(t)) return { txt:'acabaram os créditos do Higgsfield.' };
   return { txt: t.length > 140 ? t.slice(0, 140) + '…' : t };
 }
+/* ---- quem faz o vídeo ----
+   'gratis' (padrão): tudo no computador, sem crédito. A foto real do produto
+   entra inteira; o cenário vem de uma IA grátis (Pollinations, sem chave);
+   a fábrica do JeV monta o vídeo com voz de IA local nos formatos 9:16, 16:9
+   e 1:1; e saem as imagens do anúncio para cada rede e para a Amazon.
+   'higgsfield': vídeo com pessoa apresentando, pago por crédito. */
+function vaMotor(){ return vaDados().motor === 'higgsfield' ? 'higgsfield' : 'gratis'; }
+async function vaMotorMudar(m){ vaDados().motor = m; await vaSalvar(); VA_DD.custo = null; vaRender(); }
+
+function vaRoteiroGratis(k){
+  const frases = String(k.fala || '').match(/[^.!?]+[.!?]*/g) || [];
+  let cenas = frases.map(t => t.trim()).filter(Boolean).map(t => ({ fala:t }));
+  if (!cenas.length) cenas = [{ fala: k.frase || vaCurto(k.prodNome) }];
+  if (k.preco && !/R\$|reais/i.test(k.fala || '')) cenas.splice(Math.max(1, cenas.length - 1), 0, { fala:'Por apenas ' + moeda(k.preco) + '.' });
+  if (cenas.length > 5) cenas = cenas.slice(0, 4).concat(cenas.slice(-1));
+  return { titulo:String(k.prodNome || 'Anúncio').slice(0, 60), formato:'9:16', cenas,
+           legenda:k.legenda || '', hashtags:k.hashtags || [] };
+}
+async function vaProduzirGratis(k, key){
+  const st = VA_DD.estado[key] = VA_DD.estado[key] || {};
+  const passo = t => { st.passo = t; vaDoDiaRedesenhar(); };
+  const falhou = m => { st.recado = 'não saiu: ' + vaMotivoCurto(m).txt; st.erro = true; return null; };
+  const d = (typeof APP === 'function') ? APP() : null;
+  if (!d || !d.estCriar || !d.vaImagens || !d.estEstado) return falhou('isso precisa do aplicativo do Windows atualizado');
+  st.rodando = true; st.erro = false; st.chave = false; st.recado = '';
+  let e = null;
+  try { e = await d.estEstado({}); } catch (x) {}
+  if (!e || !e.pronto){
+    passo('instalando as ferramentas grátis (só na primeira vez, alguns minutos)');
+    let i = null; try { i = await d.estInstalar(); } catch (x) { i = { ok:false, motivo:String(x && x.message || x) }; }
+    if (!i || !i.ok) return falhou((i && i.motivo) || 'não consegui instalar as ferramentas');
+  }
+  passo('pegando a foto do produto');
+  const foto = await vaGarantirFoto(k);
+  if (!foto) return falhou('não achei a foto deste produto na loja');
+  passo('criando o cenário e as imagens do anúncio');
+  let im = null;
+  try { im = await d.vaImagens({ id:k.id, foto, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
+                                 loja:vaDestino(k.destino).n, cupom:k.cupom || '' }); } catch (x) {}
+  if (im && im.ok){ k.imagens = im.arquivos; k.pastaImagens = im.pasta; }
+  passo('montando o vídeo com voz e legenda');
+  const story = (k.imagens || []).find(a => a.peca === 'story_9x16');
+  let r = null;
+  try { r = await d.estCriar({ roteiro:vaRoteiroGratis(k), arquivos:[story && story.caminho, foto].filter(Boolean),
+                               fotos:[], videos:[], ia:false }); }
+  catch (x) { r = { ok:false, motivo:String(x && x.message || x) }; }
+  if (!r || !r.ok) return falhou((r && r.motivo) || 'a montagem não terminou');
+  const v = r.arquivos.find(a => a.formato === '9:16') || r.arquivos[0];
+  k.videoPath = v.caminho; k.videos = r.arquivos; k.passo = 4; k.videoIA = false; k.gratis = true;
+  await vaSalvar();
+  st.recado = 'vídeo e ' + (k.imagens || []).length + ' imagens prontos, sem gastar crédito';
+  toast('Vídeo e imagens prontos: ' + String(k.prodNome).slice(0, 40), 'ag');
+  if (!VA_DD._publicando) vaAssistirDoDia(k.id);
+  return k;
+}
+const VA_FORMATO_USO = { '9:16':'Reels, TikTok, Shorts, Kwai', '16:9':'YouTube e Facebook', '1:1':'Feed do Instagram e Facebook' };
+
 function vaDoDiaKit(key){ return vaDados().kits.find(k => k.prodKey === key && k.doDia && k.em === hoje()); }
 
 /* PRODUZIR: roteiro + foto do anúncio + pessoa + vídeo. Não posta. */
@@ -30659,6 +30801,7 @@ async function vaProduzirDoDia(key, depois){
                    estilo: VA_PLANO_ESTILOS[n % VA_PLANO_ESTILOS.length], dur:10, detalhe:'', destino:vaDestinoPadrao(p) };
       k = await vaCriarKit(p, op, null, { auto:true, doDia:true });
     }
+    if (vaMotor() === 'gratis') return await vaProduzirGratis(k, key);
     if (!vaTemHg() || vaSemChaveHg()){ erro('falta a chave do Higgsfield. Cole em Contas e postagem.'); st.chave = true; return null; }
     passo('conferindo o custo');
     const o = await vaHgOrcarKit(k);
@@ -30736,7 +30879,13 @@ function vaAssistirDoDia(id){
         <div class="tt" style="margin-bottom:4px">Legenda que vai no post</div>
         <div style="white-space:pre-wrap;font-size:13px;line-height:1.5;margin-bottom:10px">${esc(leg)}</div>
         ${posts ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado em ${esc(posts)}</span>` : ''}
-      </div></div>`,
+        ${(k.videos || []).length > 1 ? `<div class="tt" style="margin:10px 0 4px">Outros formatos do vídeo</div>` + k.videos.map(v => `<div class="tt"><a href="#" onclick="vaAbrirArquivo('${esc(String(v.caminho).replace(/\\/g,'/'))}');return false"><i class="ti ti-movie"></i> ${esc(v.formato)} · ${esc(VA_FORMATO_USO[v.formato] || '')}</a></div>`).join('') : ''}
+      </div></div>
+      ${(k.imagens || []).length ? `<div class="tt" style="margin:14px 0 6px"><b>Imagens do anúncio</b> (prontas para Instagram, Facebook, Pinterest e Amazon)</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">${k.imagens.map(a => `<figure style="margin:0;text-align:center;width:120px">
+          <img src="${esc(vaArquivoURL(a.caminho))}" style="max-width:120px;max-height:150px;border-radius:8px;border:1px solid var(--line);cursor:pointer" onclick="vaAbrirArquivo('${esc(String(a.caminho).replace(/\\/g,'/'))}')">
+          <figcaption class="tt" style="font-size:11px;line-height:1.3">${esc(a.uso || a.peca)}</figcaption></figure>`).join('')}</div>
+        ${k.pastaImagens ? `<button class="btn sm gh" style="margin-top:8px" onclick="vaAbrirArquivo('${esc(String(k.pastaImagens).replace(/\\/g,'/'))}')"><i class="ti ti-folder-open"></i>Abrir a pasta das imagens</button>` : ''}` : ''}`,
     `${k.videoPath && !k.postadoEm ? `<button class="btn gn" onclick="closeModal('mk-form');vaPublicarDoDia('${esc(k.prodKey)}')"><i class="ti ti-send"></i>Publicar</button>` : ''}
      ${k.videoPath && !k.postadoEm ? `<button class="btn gh" onclick="closeModal('mk-form');vaRefazerDoDia(${k.id})"><i class="ti ti-refresh"></i>Fazer outro vídeo</button>` : ''}
      <button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>`, 'lg');
