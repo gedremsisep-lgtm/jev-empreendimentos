@@ -1,17 +1,22 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.58",
-  "arquivo": "jev-1.0.58.html",
+  "versao": "1.0.59",
+  "arquivo": "jev-1.0.59.html",
   "data": "2026-12-06",
-  "sha256": "bc0a3bc58749a3a7a03a515e487e66523afa0c09fb0a0e38987d4af2da24eac9",
-  "tamanho": 2778921,
+  "sha256": "8c5f42dad44e21b27c8db7c055e705e2a29597845075f6e17829845a213f0bec",
+  "tamanho": 2779943,
   "notas": [
-    "Produzir faz vídeo e imagens do anúncio de graça, no computador (Instagram, Stories, Facebook, Pinterest e foto de fundo branco da Amazon)",
-    "Buscar produtos novos traz as ofertas da Shopee já com o seu link",
-    "Higgsfield virou opção em Contas e postagem"
+    "Produto sem anúncio: o JeV busca as fotos na internet e faz um carrossel de 5 fotos e o vídeo",
+    "Carrossel pronto para Instagram e Facebook em todo Produzir"
   ],
-  "substitui": "1.0.57",
+  "substitui": "1.0.58",
   "anteriores": [
+    {
+      "versao": "1.0.58",
+      "arquivo": "jev-1.0.58.html",
+      "sha256": "bc0a3bc58749a3a7a03a515e487e66523afa0c09fb0a0e38987d4af2da24eac9",
+      "data": "2026-12-06"
+    },
     {
       "versao": "1.0.57",
       "arquivo": "jev-1.0.57.html",
@@ -41,12 +46,6 @@
       "arquivo": "jev-1.0.53.html",
       "sha256": "3c87b8b21d83d68ab374f77c786b77399e6b135cf8ec453e8e39a2637374f476",
       "data": "2026-12-04"
-    },
-    {
-      "versao": "1.0.52",
-      "arquivo": "jev-1.0.52.html",
-      "sha256": "27e1c5d5f00f7d5acc77ae25bf787d810352d17fdceebeb2a96053f235c919ea",
-      "data": "2026-12-02"
     }
   ]
 }
