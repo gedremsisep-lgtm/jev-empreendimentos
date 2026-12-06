@@ -1,18 +1,23 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.57",
-  "arquivo": "jev-1.0.57.html",
+  "versao": "1.0.58",
+  "arquivo": "jev-1.0.58.html",
   "data": "2026-12-06",
-  "sha256": "7e7e5b0005fc0f0f2be5ec00090ae3094a96070fbf055a8ae463b3473e3cc29e",
-  "tamanho": 2766414,
+  "sha256": "bc0a3bc58749a3a7a03a515e487e66523afa0c09fb0a0e38987d4af2da24eac9",
+  "tamanho": 2778921,
   "notas": [
-    "Produtos do dia: botões Produzir e Publicar, sem passo a passo; Produzir faz o vídeo sozinho e abre para assistir",
-    "Contas e postagem: Detalhes de cada conta (postados, falhas, últimos vídeos)",
-    "Grupos de ofertas: anúncio pronto no formato dos grupos, com cupom, e botão Postar no WhatsApp",
-    "Erro da chave do Higgsfield explicado em uma frase; produtos com o seu link aparecem primeiro"
+    "Produzir faz vídeo e imagens do anúncio de graça, no computador (Instagram, Stories, Facebook, Pinterest e foto de fundo branco da Amazon)",
+    "Buscar produtos novos traz as ofertas da Shopee já com o seu link",
+    "Higgsfield virou opção em Contas e postagem"
   ],
-  "substitui": "1.0.56",
+  "substitui": "1.0.57",
   "anteriores": [
+    {
+      "versao": "1.0.57",
+      "arquivo": "jev-1.0.57.html",
+      "sha256": "7e7e5b0005fc0f0f2be5ec00090ae3094a96070fbf055a8ae463b3473e3cc29e",
+      "data": "2026-12-06"
+    },
     {
       "versao": "1.0.56",
       "arquivo": "jev-1.0.56.html",
@@ -42,12 +47,6 @@
       "arquivo": "jev-1.0.52.html",
       "sha256": "27e1c5d5f00f7d5acc77ae25bf787d810352d17fdceebeb2a96053f235c919ea",
       "data": "2026-12-02"
-    },
-    {
-      "versao": "1.0.51",
-      "arquivo": "jev-1.0.51.html",
-      "sha256": "db04dac9b50dce4b907966ad57af248dcc2fa63b233d666e029bafcc3242f8a0",
-      "data": "2026-11-30"
     }
   ]
 }
