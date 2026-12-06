@@ -664,6 +664,20 @@ ipcMain.handle('va-buscar-fotos', async (_e, dados) => {
   try { return await estudio.buscarFotos(dados || {}, contaEstudio); }
   catch (e) { return { ok: false, arquivos: [], motivo: String((e && e.message) || e) }; }
 });
+ipcMain.handle('apr-estado', () => {
+  try { return estudio ? estudio.apresentadoraEstado() : { pronto: false, motivo: 'o estúdio não veio neste pacote' }; }
+  catch (e) { return { pronto: false, motivo: String((e && e.message) || e) }; }
+});
+ipcMain.handle('apr-instalar', async () => {
+  if (!estudio) return { ok: false, motivo: 'o estúdio não veio neste pacote' };
+  try { return await estudio.apresentadoraInstalar(contaEstudio); }
+  catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
+});
+ipcMain.handle('apr-criar', async (_e, dados) => {
+  if (!estudio) return { ok: false, motivo: 'o estúdio não veio neste pacote' };
+  try { return await estudio.apresentadoraCriar(dados || {}, contaEstudio); }
+  catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
+});
 ipcMain.handle('est-parar', () => { try { return estudio ? estudio.parar() : false; } catch (e) { return false; } });
 
 /* ------------------------------------------------- a IA que põe a pessoa

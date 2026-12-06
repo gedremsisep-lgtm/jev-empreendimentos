@@ -66,6 +66,10 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   estParar:       ()               => ipcRenderer.invoke('est-parar'),
   vaImagens:      dados            => ipcRenderer.invoke('va-imagens', dados),
   vaBuscarFotos:  dados            => ipcRenderer.invoke('va-buscar-fotos', dados),
+  /* ---- a apresentadora: pessoa falando o roteiro (SadTalker, placa NVIDIA) ---- */
+  aprEstado:      ()               => ipcRenderer.invoke('apr-estado'),
+  aprInstalar:    ()               => ipcRenderer.invoke('apr-instalar'),
+  aprCriar:       dados            => ipcRenderer.invoke('apr-criar', dados),
   estEscolher:    qual             => ipcRenderer.invoke('est-escolher', qual),
   estMidiaProduto:url              => ipcRenderer.invoke('est-midia-produto', url),
   /* ---- Mercado Livre: você entra na conta na janela dele, uma vez ----

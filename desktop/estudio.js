@@ -71,7 +71,7 @@ function ferramentas() { return pasta('ferramentas'); }
    A segunda camada existe porque a primeira depende de uma configuração de
    empacotamento dar certo — e configuração de empacotamento é exatamente o
    tipo de coisa que quebra sem avisar.                                     */
-const ARQUIVOS_FABRICA = ['fabrica.py', 'cortes.py', 'ia_local.py', 'imagem3d.py', 'anuncio_imagens.py'];
+const ARQUIVOS_FABRICA = ['fabrica.py', 'cortes.py', 'ia_local.py', 'imagem3d.py', 'anuncio_imagens.py', 'apresentadora.py'];
 
 function ehDentroDoAsar(c) {
   return /[\\/]app\.asar[\\/]/i.test(String(c || ''));
@@ -1693,6 +1693,100 @@ async function anuncioImagens(dados, enviar) {
   });
 }
 
+/* ------------------------------------------------------ a apresentadora
+
+   Uma pessoa fictícia falando o roteiro, com a boca acompanhando a voz
+   (SadTalker, na placa NVIDIA), e as fotos reais do produto num cartão.
+   O rosto dela vem de uma IA grátis UMA vez e fica guardado: é sempre a
+   mesma apresentadora em todos os vídeos. */
+function apresentadoraPy() { return path.join(pastaDaFabrica(), 'apresentadora.py'); }
+
+function ambApresentadora(e) {
+  return Object.assign({}, process.env, {
+    PYTHONIOENCODING: 'utf-8', JEV_FERRAMENTAS: ferramentas(),
+    JEV_FFMPEG: e.ffmpeg || '', JEV_FFPROBE: e.ffprobe || '', JEV_PIPER: e.piper || '', JEV_VOZ: e.voz || ''
+  });
+}
+
+function apresentadoraEstado() {
+  const e = estado();
+  if (!e.python) return { pronto: false, pode_instalar: false, motivo: 'as ferramentas grátis ainda não foram instaladas' };
+  if (!fs.existsSync(apresentadoraPy())) return { pronto: false, pode_instalar: false, motivo: 'a peça da apresentadora não veio neste pacote' };
+  const r = spawnSync(e.python, ['-u', apresentadoraPy(), '--estado'], { env: ambApresentadora(e), encoding: 'utf8', timeout: 60000 });
+  try { return JSON.parse(String(r.stdout || '').trim().split(/\r?\n/).pop()); }
+  catch (x) { return { pronto: false, pode_instalar: false, motivo: 'não consegui examinar a placa de vídeo' }; }
+}
+
+function rodarApresentadora(args, enviar) {
+  return new Promise(resolve => {
+    const e = estado();
+    const p = spawn(e.python, ['-u', apresentadoraPy(), ...args], { env: ambApresentadora(e) });
+    let arquivos = [], sobra = '', ultima = '', avisos = [];
+    const linha = l => {
+      const mp = l.match(/^PROGRESSO (\d+) (.*)$/);
+      if (mp) { try { if (enviar) enviar({ tipo: 'passo', pct: Number(mp[1]), texto: mp[2] }); } catch (x) {} return; }
+      const ma = l.match(/^ARQUIVOS (.*)$/);
+      if (ma) { try { arquivos = JSON.parse(ma[1]); } catch (x) {} return; }
+      if (/^AVISO/.test(l)) avisos.push(l.replace(/^AVISO:\s*/, ''));
+      if (l.trim()) ultima = l.trim();
+    };
+    p.stdout.on('data', b => { sobra += b.toString('utf8'); const ps = sobra.split(/\r?\n/); sobra = ps.pop(); ps.forEach(linha); });
+    p.stderr.on('data', b => { const t = b.toString('utf8').trim(); if (t) ultima = t.split(/\r?\n/).pop().slice(-200); });
+    p.on('error', er => resolve({ ok: false, motivo: String(er && er.message), arquivos: [] }));
+    p.on('close', code => resolve({ ok: code === 0, codigo: code, arquivos, avisos,
+                                    motivo: code === 0 ? '' : String(ultima).replace(/^ERRO:\s*/, '') }));
+  });
+}
+
+async function apresentadoraInstalar(enviar) {
+  const antes = apresentadoraEstado();
+  if (antes.pronto) return { ok: true, estado: antes };
+  if (!antes.pode_instalar) return { ok: false, estado: antes, motivo: antes.motivo };
+  const pr = await prepararPython(estado().python, enviar);
+  if (!pr.ok) return { ok: false, motivo: 'não deu para preparar o Python: ' + pr.motivo };
+  const r = await rodarApresentadora(['--instalar'], enviar);
+  const depois = apresentadoraEstado();
+  return { ok: !!depois.pronto, estado: depois, motivo: depois.pronto ? '' : (r.motivo || depois.motivo) };
+}
+
+async function rostoApresentadora(d) {
+  const desc = String(d.descricao || 'a friendly Brazilian woman in her 30s, long dark hair, casual blouse');
+  let h = 0; for (const ch of desc) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const destino = path.join(pasta('apresentadoras'), 'rosto-' + h + '.jpg');
+  if (fs.existsSync(destino) && ehFoto(destino)) return destino;
+  const prompt = 'Photorealistic vertical smartphone photo of ' + desc + ', looking straight into the camera, ' +
+    'friendly closed-mouth smile, face fully visible and well lit, head and shoulders, face in the upper third of the frame, ' +
+    'bright cozy home background, natural daylight, sharp focus, no text, no logo, no hands near the face';
+  const url = FUNDO_IA + encodeURIComponent(prompt) + '?width=720&height=1280&nologo=true&seed=' + (h % 100000);
+  await baixar(url, destino, MAX_FOTO);
+  if (!ehFoto(destino)) { try { fs.unlinkSync(destino); } catch (x) {} throw new Error('a IA grátis não devolveu uma foto'); }
+  return destino;
+}
+
+async function apresentadoraCriar(dados, enviar) {
+  const d = dados || {};
+  const e = estado();
+  if (!e.python || !e.ffmpeg) return { ok: false, motivo: 'as ferramentas ainda não foram instaladas' };
+  if (!fs.existsSync(apresentadoraPy())) return { ok: false, motivo: 'a peça da apresentadora não veio neste pacote' };
+  let rosto = d.rosto && fs.existsSync(d.rosto) ? d.rosto : '';
+  if (!rosto) {
+    try { if (enviar) enviar({ tipo: 'passo', pct: 2, texto: 'criando o rosto da apresentadora (uma vez só)' }); } catch (x) {}
+    try { rosto = await rostoApresentadora(d); }
+    catch (er) { return { ok: false, motivo: 'não consegui o rosto da apresentadora: ' + (er && er.message) }; }
+  }
+  const base = pasta('trabalhos', nomeSeguro('apresentadora-' + (d.titulo || ''), Date.now()));
+  const pedido = path.join(base, 'pedido.json');
+  fs.writeFileSync(pedido, JSON.stringify({
+    rosto, fotos: (d.fotos || []).filter(c => c && fs.existsSync(c)).slice(0, 5),
+    cenas: d.cenas || [], preco: d.preco || 0, titulo: d.titulo || '', saida: path.join(base, 'saida')
+  }), 'utf8');
+  const r = await rodarApresentadora(['--dados', pedido], enviar);
+  const lista = (r.arquivos || []).filter(a => a && a.caminho && fs.existsSync(a.caminho));
+  return { ok: lista.length > 0, arquivos: lista, rosto, avisos: r.avisos || [],
+           sincronia: !!(lista[0] && lista[0].sincronia),
+           motivo: lista.length ? '' : (r.motivo || 'o vídeo da apresentadora não saiu') };
+}
+
 module.exports = {
   estado, instalar, limpar, criar, parar, faxina,
   acharPython, acharFfmpeg, pythonServe, esquecerFerramentas,
@@ -1703,5 +1797,6 @@ module.exports = {
   destravarPth, temPip, prepararPython, pastaDoPython,
   imagem3dPy, imagem3dEstado, imagem3dInstalar, imagem3dGerar, imagem3dLimpar,
   raiz, fabricaPy, cortesPy, baixar,
-  anuncioImagens, anuncioPy, promptDoFundo, buscarFotos, enderecosDaBusca
+  anuncioImagens, anuncioPy, promptDoFundo, buscarFotos, enderecosDaBusca,
+  apresentadoraPy, apresentadoraEstado, apresentadoraInstalar, apresentadoraCriar, rostoApresentadora
 };
