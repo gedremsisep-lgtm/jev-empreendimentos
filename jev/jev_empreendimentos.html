@@ -908,7 +908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.53';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.54';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -7862,7 +7862,7 @@ async function prodRender(un){
   </div><div id="prd-body-${un}"></div>`;
   root.innerHTML = h;
 
-  if(tab==='cat') await prodTabCatalogo(un,prods,vendas);
+  if(tab==='cat'){ await prodTabCatalogo(un,prods,vendas); if(!ehInfo(un) && typeof vaDoDiaNoTopo==='function') await vaDoDiaNoTopo(un); }
   if(tab==='ven') await prodTabVendas(un,prods,vendas);
   if(tab==='ana') await prodTabAnalise(un,prods,vendas);
   if(tab==='afil' && !ehInfo(un)) await prodTabAfiliados(un);
@@ -28959,6 +28959,8 @@ function vaDados(){
   d.plano = d.plano || { inicio:null, feitos:[] };
   d.plano.feitos = Array.isArray(d.plano.feitos) ? d.plano.feitos : [];
   d.ativos = Array.isArray(d.ativos) ? d.ativos : [];
+  d.contas = Array.isArray(d.contas) ? d.contas : [];
+  d.postAuto = Object.assign({ ligado:false, porDia:3 }, d.postAuto || {});
   return d;
 }
 async function vaSalvar(){ await cfgSalvar(); }
@@ -29280,12 +29282,14 @@ async function vaRender(){
   vaDados();
   const abas = [['produtos','Produtos','ti-shopping-bag'],['gerar','Gerar vídeo','ti-video-plus'],
                 ['pers','Meu personagem','ti-user-plus'],['perfil','Perfil sem rosto','ti-user-check'],
-                ['plano','Plano de 30 dias','ti-calendar-check'],['kits','Meus kits','ti-folder']];
+                ['plano','Plano de 30 dias','ti-calendar-check'],['kits','Meus kits','ti-folder'],
+                ['contas','Contas e postagem','ti-users']];
   let h = `<div class="al ai" style="margin-bottom:10px"><i class="ti ti-video"></i><div><b>Vídeos de anúncio sem aparecer.</b>
       Escolha o produto, quem aparece e o estilo: o sistema monta o kit (gancho, fala, texto da imagem, texto do vídeo, frase na tela e legenda) e te leva no passo a passo até postar.</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
       ${abas.map(([id, n, ic]) => `<span class="chip ${VA.aba===id?'on':''}" onclick="vaIr('${id}')"><i class="ti ${ic}"></i> ${n}</span>`).join('')}
     </div><div id="va-corpo"></div>`;
+  await vaHgEstado();
   body.innerHTML = h;
   const corpo = document.getElementById('va-corpo');
   if (VA.aba === 'produtos') corpo.innerHTML = await vaHTMLProdutos();
@@ -29294,6 +29298,7 @@ async function vaRender(){
   if (VA.aba === 'perfil')   corpo.innerHTML = vaHTMLPerfil();
   if (VA.aba === 'plano')    corpo.innerHTML = await vaHTMLPlano();
   if (VA.aba === 'kits')     corpo.innerHTML = vaHTMLKits();
+  if (VA.aba === 'contas')   { corpo.innerHTML = await vaHTMLContas(); vaContasChecar(); }
 }
 
 /* ------------------------------------------------------- aba Produtos */
@@ -29485,12 +29490,14 @@ function vaHTMLAtalho(k){
   return `<div class="card" style="margin-bottom:10px;border:2px solid var(--green)"><div class="hd"><i class="ti ti-bolt"></i>Atalho: vídeo pronto aqui, sem passo a passo</div><div class="bd">
     <div class="tt" style="margin-bottom:8px">O JeV baixa a foto do anúncio, a Higgsfield faz a pessoa com O produto e põe em movimento com a fala do kit. Imagem, conferência e vídeo num passo só. Antes de gastar crédito, aparece a conta.</div>
     ${k.fotoPath ? `<div class="tt" style="margin-bottom:6px"><i class="ti ti-photo"></i> Foto do produto: ${esc(String(k.fotoPath).split(/[\\/]/).pop())}</div>` : ''}
-    ${hg.erro ? `<div class="al ae"><i class="ti ti-alert-circle"></i>${esc(hg.erro)}</div>` : ''}
+    ${vaSemChaveHg() ? vaHTMLChaveHg(true)
+      : hg.erro ? `<div class="al ae"><i class="ti ti-alert-circle"></i>${esc(hg.erro)}</div>` : ''}
     ${hg.gerando ? `<div class="al ai"><i class="ti ti-loader-2"></i>${esc(hg.passo || 'começando')}… pode levar alguns minutos.</div>`
       : hg.orc ? `<div class="al aw"><i class="ti ti-coin"></i><div>Custo estimado: <b>${esc(String(hg.orc.conta.creditos))} créditos</b> (cerca de US$ ${esc(String(hg.orc.conta.usd))}${typeof hggEmReais==='function'?' ≈ '+esc(hggEmReais(hg.orc.conta.usd)):''}).
             ${hg.orc.passouDoTeto ? ' <b>Passa do teto que você definiu.</b>' : ''}</div></div>
           <button class="btn gn" onclick="vaHgGerar()"><i class="ti ti-player-play"></i>Confirmar e fazer o vídeo</button>
           <button class="btn gh" onclick="VA.hg.orc=null;vaRender()">Cancelar</button>`
+      : vaSemChaveHg() ? ''
       : `<button class="btn gn" onclick="vaHgOrcar()"><i class="ti ti-calculator"></i>Fazer o vídeo pronto (ver o custo antes)</button>
          <label class="btn sm gh" style="cursor:pointer;margin-left:6px"><i class="ti ti-upload"></i>Escolher a foto do produto
            <input type="file" accept="image/*" style="display:none" onchange="vaEscolherArquivo(this,'fotoPath')"></label>`}
@@ -29646,8 +29653,11 @@ function vaHTMLPasso4(k){
     ${k.videoIA ? `<div class="al aw" style="margin-top:10px"><i class="ti ti-eye-check"></i><div><b>Assista antes de aprovar:</b> o produto está igual ao do anúncio? As mãos estão normais? A fala está certa? Se algo saiu errado, volte e gere de novo.</div></div>` : ''}
     <div class="card" style="margin:10px 0"><div class="hd"><i class="ti ti-list-check"></i>Antes de postar em ${esc(vaDestino(k.destino).n)}</div><div class="bd">
       ${vaDestino(k.destino).rotulos.map(r => `<div style="padding:3px 0"><i class="ti ti-check" style="color:var(--green)"></i> ${esc(r)}</div>`).join('')}</div></div>
+    ${vaHTMLResultadoPosts(k)}
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      ${k.videoPath && !k.postadoEm ? `<button class="btn gn" onclick="vaPostar()"><i class="ti ti-send"></i>Aprovar e postar</button>` : ''}
+      ${k.videoPath && !k.postadoEm && vaContasAuto().length ? `<button class="btn gn" onclick="vaAprovarEPostar()"><i class="ti ti-send"></i>Aprovar e postar sozinho (${vaContasPara(k).length} conta${vaContasPara(k).length===1?'':'s'})</button>` : ''}
+      ${k.videoPath && !k.postadoEm ? `<button class="btn ${vaContasAuto().length?'gh':'gn'}" onclick="vaPostar()"><i class="ti ti-send"></i>${vaContasAuto().length?'Abrir no publicador (eu clico)':'Aprovar e postar'}</button>` : ''}
+      ${!vaContasAuto().length && k.videoPath && !k.postadoEm ? `<button class="btn gh" onclick="vaIr('contas')"><i class="ti ti-users"></i>Ligar a postagem sozinha nas minhas contas</button>` : ''}
       ${k.postadoEm ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> Postado em ${esc(dbr(k.postadoEm))}</span>`
                     : `<button class="btn ${k.videoPath?'gh':'gn'}" onclick="vaMarcarPostado()"><i class="ti ti-circle-check"></i>Já postei este vídeo</button>`}
       <button class="btn gh" onclick="vaOutroGancho().then(()=>vaPasso(3))"><i class="ti ti-refresh"></i>Testar outro gancho</button>
@@ -29963,9 +29973,9 @@ function vaHTMLPiloto(){
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
       <label class="tt">Horário</label><input type="time" value="${esc(P.hora)}" onchange="vaPilotoMudar('hora',this.value)">
       ${vaTemHg() ? `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${P.video?'checked':''} onchange="vaPilotoMudar('video',this.checked)"> fazer o vídeo na Higgsfield</label>
-        <label class="tt">até US$</label><input type="number" min="0.5" step="0.5" value="${num(P.tetoDiaUsd)}" style="width:80px" onchange="vaPilotoMudar('tetoDiaUsd',num(this.value))"><span class="tt">por dia</span>` : '<span class="tt">(ligue a chave da Higgsfield em Mídia para ele fazer o vídeo também)</span>'}
+        <label class="tt">até US$</label><input type="number" min="0.5" step="0.5" value="${num(P.tetoDiaUsd)}" style="width:80px" onchange="vaPilotoMudar('tetoDiaUsd',num(this.value))"><span class="tt">por dia</span>` : '<span class="tt">(cole a chave da Higgsfield em <a href="#" onclick="vaIr(\'contas\');return false">Contas e postagem</a> para ele fazer o vídeo também)</span>'}
     </div>
-    <div class="tt">Funciona com o JeV aberto. O kit (e o vídeo, se ligado) fica em "Gerar vídeo" → Para aprovar, e você recebe um aviso. Nada é postado sem você aprovar.${P.ultimo?` Última vez: ${esc(dbr(P.ultimo))}.`:''}</div>
+    <div class="tt">Funciona com o JeV aberto. O kit (e o vídeo, se ligado) fica em "Gerar vídeo" → Para aprovar, e você recebe um aviso. ${vaDados().postAuto.ligado ? ' <b>Postagem sozinha ligada:</b> quando o vídeo sai, ele já vai para as contas marcadas em Contas e postagem.' : ' Nada é postado sem você aprovar.'}${P.ultimo?` Última vez: ${esc(dbr(P.ultimo))}.`:''}</div>
   </div></div>`;
 }
 async function vaPilotoMudar(k, v){ const P = vaPiloto(); P[k] = v; await vaSalvar(); vaRender(); if (k === 'ligado' && v) vaPilotoChecar(); }
@@ -29988,6 +29998,10 @@ async function vaPilotoChecar(){
         const r = await vaHgGerarKit(k, o.qualidade);
         recado = r.ok ? 'O vídeo do dia está pronto para aprovar: ' + e.p.nome.slice(0, 50) + '.'
                       : 'O kit do dia está pronto, mas o vídeo não saiu: ' + r.motivo;
+        if (r.ok && vaDados().postAuto.ligado && vaContasPara(k).length){
+          const pr = await vaPostarNasContas(k);
+          recado = 'Vídeo do dia (' + e.p.nome.slice(0, 40) + '): ' + pr.resumo;
+        }
       } else if (o.ok) recado += ' O vídeo não foi feito: custaria US$ ' + o.conta.usd + ', acima do teto do dia.';
       else recado += ' O vídeo não foi feito: ' + o.motivo;
     }
@@ -30009,6 +30023,442 @@ function vaPlanoReiniciar(){
 async function vaPlanoHoje(key, estilo, dia){
   VA.prodKey = key; VA.estilo = estilo; VA.aba = 'gerar';
   await vaGerarKit(dia);
+}
+
+
+/* ================================================== Contas e postagem
+   Um lugar só para o que o JeV precisa para trabalhar sozinho:
+   - a chave do Higgsfield (faz o vídeo com pessoa);
+   - as contas das redes, cada uma com o seu próprio login guardado
+     no aplicativo (entra uma vez, fica logado);
+   - a chave "Postar sozinho": com ela ligada, o vídeo pronto é anexado,
+     a legenda escrita e o botão de publicar da rede é clicado pelo JeV.
+   Senha nenhuma passa pelo JeV: você entra na janela da própria rede. */
+const VA_REDES = [
+  { pid:'tt',   n:'TikTok',          ic:'ti-brand-tiktok',    fam:'TikTok' },
+  { pid:'ig',   n:'Instagram',       ic:'ti-brand-instagram', fam:'Instagram' },
+  { pid:'yts',  n:'YouTube Shorts',  ic:'ti-brand-youtube',   fam:'YouTube' },
+  { pid:'fb',   n:'Facebook Reels',  ic:'ti-brand-facebook',  fam:'Facebook' },
+  { pid:'kwai', n:'Kwai',            ic:'ti-video',           fam:'Kwai' },
+  { pid:'x',    n:'X (Twitter)',     ic:'ti-brand-x',         fam:'X' },
+  { pid:'pin',  n:'Pinterest',       ic:'ti-brand-pinterest', fam:'Pinterest' }
+];
+function vaRede(pid){ return VA_REDES.find(r => r.pid === pid) || VA_REDES[0]; }
+function vaContasAuto(){ return vaDados().contas.filter(c => c.auto); }
+/* a conta só recebe o vídeo se a rede dela combina com a loja do kit
+   (TikTok Shop, por exemplo, só vai para TikTok) */
+function vaContasPara(k){
+  const dest = vaDestino(k && k.destino);
+  return vaContasAuto().filter(c => dest.redes.some(r => vaRede(c.rede).fam === r));
+}
+function vaPostadosHoje(contaId){
+  let n = 0;
+  vaDados().kits.forEach(k => (k.posts || []).forEach(p => { if (p.conta === contaId && p.ok && p.dia === hoje()) n++; }));
+  return n;
+}
+
+/* ---- estado da chave do Higgsfield ---- */
+async function vaHgEstado(forcar){
+  const d = (typeof hggApp === 'function') ? hggApp() : null;
+  if (!d || !d.hgEstado){ VA.hgEst = { semPeca:true }; return VA.hgEst; }
+  if (!forcar && VA.hgEst && VA._hgEstEm && Date.now() - VA._hgEstEm < 60000) return VA.hgEst;
+  try { VA.hgEst = await d.hgEstado(); } catch (e) { VA.hgEst = { ok:false, recado:String((e && e.message) || e) }; }
+  VA._hgEstEm = Date.now();
+  return VA.hgEst;
+}
+function vaSemChaveHg(){ const e = VA.hgEst; return !!(e && !e.semPeca && !e.temChave); }
+function vaHTMLChaveHg(compacto){
+  return `<div class="al aw" style="display:block"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><i class="ti ti-key"></i>
+      <b>${compacto ? 'Falta a chave do Higgsfield — cole aqui e já pode fazer o vídeo' : 'Cole a chave do Higgsfield'}</b></div>
+    <div class="tt" style="margin-bottom:8px">Entre em <a href="#" onclick="abrirFora('https://cloud.higgsfield.ai/api-keys');return false"><b>cloud.higgsfield.ai</b></a> → API Keys → crie uma chave e copie o <b>ID</b> e o <b>segredo</b>. Ela fica guardada só neste computador.</div>
+    <div class="fr3" style="align-items:end">
+      <div class="fg"><label>ID da chave</label><input id="va-hg-id" autocomplete="off" spellcheck="false" placeholder="cole o ID"></div>
+      <div class="fg"><label>Segredo</label><input id="va-hg-seg" type="password" autocomplete="off" spellcheck="false" placeholder="cole o segredo"></div>
+      <div class="fg"><button class="btn gn" onclick="vaHgChaveSalvar()"><i class="ti ti-device-floppy"></i>Guardar a chave</button></div>
+    </div></div>`;
+}
+async function vaHgChaveSalvar(){
+  const d = (typeof hggApp === 'function') ? hggApp() : null;
+  if (!d || !d.hgGuardarChave){ toast('Isto só funciona no aplicativo do Windows.', 'aw'); return; }
+  const a = document.getElementById('va-hg-id'), b = document.getElementById('va-hg-seg');
+  const id = String(a && a.value || '').trim(), sg = String(b && b.value || '').trim();
+  if (!id || !sg){ toast('Cole o ID e o segredo da chave.', 'aw'); return; }
+  const r = await d.hgGuardarChave(id, sg);
+  if (a) a.value = ''; if (b) b.value = '';
+  if (!r || !r.ok){ toast((r && r.motivo) || 'Não consegui guardar a chave.', 'aw'); return; }
+  const e = await vaHgEstado(true);
+  if (typeof hggVerEstado === 'function') hggVerEstado().catch(()=>{});
+  VA.hg = { orc:null, gerando:false, passo:'', erro:'' };
+  toast(e && e.pronto ? 'Chave guardada e funcionando.' : ((e && e.recado) || 'Chave guardada.'), e && e.pronto ? 'ag' : 'aw');
+  vaRender();
+}
+function vaHgChaveEsquecer(){
+  confirmar('Tirar a chave do Higgsfield', 'O JeV deixa de fazer vídeo com pessoa até você colar uma chave de novo.', async () => {
+    const d = (typeof hggApp === 'function') ? hggApp() : null;
+    if (d && d.hgEsquecerChave) await d.hgEsquecerChave();
+    await vaHgEstado(true); vaRender();
+  });
+}
+
+/* ---- a tela ---- */
+async function vaHTMLContas(){
+  const d = vaDados();
+  const app = (typeof APP === 'function') ? APP() : null;
+  const temApp = !!(app && app.pubEntrar);
+  const e = VA.hgEst || {};
+  const hgCard = `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-key"></i>Higgsfield (faz o vídeo com a pessoa)</div><div class="bd">
+    ${e.semPeca ? `<div class="al aw"><i class="ti ti-info-circle"></i><div>Isto funciona no aplicativo do Windows. Se você já está nele, atualize o programa.</div></div>`
+      : e.temChave ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="st ${e.pronto?'s-ok':'s-pend'}"><i class="ti ${e.pronto?'ti-circle-check':'ti-alert-circle'}"></i> ${e.pronto ? 'Chave funcionando' : esc(e.recado || 'Chave guardada, mas não respondeu')}${e.chave ? ' · …' + esc(String(e.chave)) : ''}</span>
+          <button class="btn sm gh" onclick="vaHgEstado(true).then(vaRender)"><i class="ti ti-refresh"></i>Testar de novo</button>
+          <button class="btn sm gh" onclick="vaHgChaveEsquecer()"><i class="ti ti-trash"></i>Tirar a chave</button></div>`
+      : vaHTMLChaveHg(false)}
+  </div></div>`;
+
+  const linhas = d.contas.map(c => {
+    const r = vaRede(c.rede);
+    const st = (VA.contaEst || {})[c.id];
+    const est = st === true ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> logada</span>`
+      : st === false ? `<span class="st s-pend"><i class="ti ti-alert-circle"></i> falta entrar</span>`
+      : `<span class="tt">${temApp ? 'confira entrando' : '—'}</span>`;
+    return `<tr><td><i class="ti ${r.ic}"></i> ${esc(r.n)}</td>
+      <td><b>${esc(c.nome || r.n)}</b>${c.email ? `<div class="tt">${esc(c.email)}</div>` : ''}</td>
+      <td>${est}</td>
+      <td><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${c.auto?'checked':''} onchange="vaContaAuto('${esc(c.id)}',this.checked)" style="width:16px;height:16px"> postar sozinho</label>
+        <div class="tt">${vaPostadosHoje(c.id)} de ${num(d.postAuto.porDia)} hoje</div></td>
+      <td style="white-space:nowrap">
+        <button class="btn sm ${st===true?'gh':'gn'}" onclick="vaContaEntrar('${esc(c.id)}')"><i class="ti ti-login"></i>${st===true?'Abrir':'Entrar'}</button>
+        <button class="ib" title="Sair desta conta no JeV" onclick="vaContaSair('${esc(c.id)}')"><i class="ti ti-logout"></i></button>
+        <button class="ib" title="Tirar da lista" onclick="vaContaRemover('${esc(c.id)}')"><i class="ti ti-trash"></i></button></td></tr>`;
+  }).join('');
+
+  const contasCard = `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-users"></i>Minhas contas nas redes (${d.contas.length})</div><div class="bd">
+    <div class="tt" style="margin-bottom:8px">Cada conta tem o seu próprio login guardado no aplicativo. Clique em <b>Entrar</b>, faça o login na janela da própria rede (uma vez só) e feche. Pode ter várias contas da mesma rede. O JeV não vê nem guarda a sua senha.</div>
+    ${!temApp ? `<div class="al aw"><i class="ti ti-info-circle"></i><div>Entrar nas contas e postar sozinho funciona no aplicativo do Windows, a partir da versão 1.0.54. Se ele pedir, atualize o programa.</div></div>` : ''}
+    ${d.contas.length ? `<table><thead><tr><th>Rede</th><th>Conta</th><th>Login</th><th>Postagem</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`
+      : `<div class="empty"><i class="ti ti-users"></i><b>Nenhuma conta ainda</b>Adicione abaixo a primeira conta onde os vídeos vão ser postados.</div>`}
+    <div class="fr3" style="margin-top:10px;align-items:end">
+      <div class="fg"><label>Rede</label><select id="va-ct-rede">${VA_REDES.map(r => `<option value="${r.pid}">${esc(r.n)}</option>`).join('')}</select></div>
+      <div class="fg"><label>Nome da conta</label><input id="va-ct-nome" placeholder="Ex.: @achadinhos.da.casa"></div>
+      <div class="fg"><label>E-mail da conta (opcional)</label><input id="va-ct-email" type="email" placeholder="conta@exemplo.com"></div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn gn" onclick="vaContaAdicionar()"><i class="ti ti-user-plus"></i>Adicionar conta</button>
+      <button class="btn gh" onclick="vaContasDaMidia()"><i class="ti ti-users"></i>Trazer as contas cadastradas em Mídia</button>
+    </div>
+  </div></div>`;
+
+  const P = d.postAuto;
+  const autoCard = `<div class="card"><div class="hd"><i class="ti ti-send"></i>Postagem sozinha</div><div class="bd">
+    <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin-bottom:8px"><input type="checkbox" ${P.ligado?'checked':''} onchange="vaPostAutoMudar('ligado',this.checked)" style="width:16px;height:16px">
+      <b>Quando o piloto automático fizer o vídeo do dia, postar sozinho nas contas marcadas</b></label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="tt">No máximo</span>
+      <input type="number" min="1" max="20" value="${num(P.porDia)}" style="width:70px" onchange="vaPostAutoMudar('porDia',Math.max(1,num(this.value)))"><span class="tt">vídeos por conta por dia</span></div>
+    <div class="tt">Sem essa opção, você ainda posta sozinho com um clique: no passo 4 do vídeo aparece <b>Aprovar e postar sozinho</b>. O JeV anexa o vídeo, escreve a legenda com o seu link e clica em publicar na própria rede. Cada rede só recebe vídeo da loja que combina com ela (TikTok Shop só no TikTok, por exemplo).</div>
+    <div class="al aw" style="margin-top:8px"><i class="ti ti-alert-triangle"></i><div>As redes podem pedir uma confirmação ou mudar a tela de envio. Quando isso acontece, o JeV para, deixa a janela aberta e avisa o que faltou. Ligue a etiqueta de conteúdo feito por IA quando a rede pedir.</div></div>
+  </div></div>`;
+
+  return hgCard + contasCard + autoCard;
+}
+
+async function vaContasChecar(){
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.pubContaEstado) return;
+  VA.contaEst = VA.contaEst || {};
+  let mudou = false;
+  for (const c of vaDados().contas){
+    try { const r = await app.pubContaEstado({ plataforma:c.rede, conta:c.id });
+          if (r && VA.contaEst[c.id] !== r.logado){ VA.contaEst[c.id] = r.logado; mudou = true; } } catch (e) {}
+  }
+  if (mudou && VA.aba === 'contas' && document.getElementById('va-corpo'))
+    document.getElementById('va-corpo').innerHTML = await vaHTMLContas();
+}
+async function vaContaAdicionar(){
+  const rede = val('va-ct-rede'), nome = val('va-ct-nome').trim(), email = val('va-ct-email').trim();
+  if (!nome){ toast('Dê um nome para a conta (o @ dela, por exemplo).', 'aw'); return; }
+  const d = vaDados();
+  d.contas.push({ id:'c' + Date.now().toString(36), rede, nome, email, auto:true });
+  await vaSalvar();
+  toast('Conta adicionada. Agora clique em Entrar e faça o login uma vez.', 'ag');
+  vaRender();
+}
+async function vaContasDaMidia(){
+  const mapa = { 'TikTok':'tt', 'Instagram':'ig', 'YouTube Shorts':'yts', 'YouTube':'yts', 'Facebook':'fb', 'Kwai':'kwai', 'X (Twitter)':'x', 'Pinterest':'pin' };
+  let lista = [];
+  try { const reg = (await dbGetAll('config')).find(x => x.chave === 'midia_canais'); lista = (reg && reg.canais) || []; } catch (e) {}
+  try { (await dbGetAll('canais')).forEach(c => lista.push({ id:'canal' + c.id, plataforma:c.plataforma, nome:c.nome, email:c.email })); } catch (e) {}
+  const d = vaDados(); let n = 0;
+  lista.forEach(c => {
+    const pid = mapa[c.plataforma]; if (!pid) return;
+    if (d.contas.some(x => x.origem === c.id || (x.rede === pid && x.nome === c.nome))) return;
+    d.contas.push({ id:'c' + Date.now().toString(36) + n, rede:pid, nome:c.nome || c.plataforma, email:c.email || '', auto:true, origem:c.id }); n++;
+  });
+  await vaSalvar();
+  toast(n ? n + ' conta(s) trazida(s) da Mídia. Agora entre em cada uma.' : 'Nenhuma conta nova de vídeo curto encontrada em Mídia.', n ? 'ag' : 'aw');
+  vaRender();
+}
+async function vaContaAuto(id, on){ const c = vaDados().contas.find(x => x.id === id); if (!c) return; c.auto = !!on; await vaSalvar(); }
+async function vaPostAutoMudar(k, v){ vaDados().postAuto[k] = v; await vaSalvar(); vaRender(); }
+async function vaContaEntrar(id){
+  const c = vaDados().contas.find(x => x.id === id); if (!c) return;
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.pubEntrar){ toast('Entrar nas contas pelo JeV pede a versão nova do aplicativo do Windows.', 'aw'); return; }
+  const r = await app.pubEntrar({ plataforma:c.rede, conta:c.id, contaNome:c.nome });
+  if (!r || !r.ok){ toast((r && r.motivo) || 'Não consegui abrir a janela da rede.', 'aw'); return; }
+  toast('Faça o login na janela que abriu. Quando terminar, feche a janela: o JeV confere sozinho.', 'ag');
+  /* confere o login algumas vezes enquanto você entra */
+  [15, 45, 90, 180].forEach(s => setTimeout(() => vaContasChecar().catch(()=>{}), s * 1000));
+}
+function vaContaSair(id){
+  const c = vaDados().contas.find(x => x.id === id); if (!c) return;
+  confirmar('Sair desta conta no JeV', 'O login guardado de "' + (c.nome || '') + '" é apagado deste computador. A conta na rede continua igual.', async () => {
+    const app = (typeof APP === 'function') ? APP() : null;
+    if (app && app.pubContaSair) await app.pubContaSair({ plataforma:c.rede, conta:c.id });
+    (VA.contaEst || {})[c.id] = false; vaRender();
+  });
+}
+function vaContaRemover(id){
+  confirmar('Tirar a conta da lista', 'Ela deixa de receber vídeos. Nada é apagado na rede.', async () => {
+    const d = vaDados(); d.contas = d.contas.filter(x => x.id !== id); await vaSalvar(); vaRender();
+  });
+}
+
+/* ---- postar sozinho ---- */
+async function vaPostarNasContas(k){
+  const app = (typeof APP === 'function') ? APP() : null;
+  if (!app || !app.pubPublicar || !app.pubEntrar) return { ok:false, resumo:'postar sozinho pede a versão nova do aplicativo do Windows.' };
+  if (!k || !k.videoPath) return { ok:false, resumo:'o vídeo ainda não está pronto.' };
+  const d = vaDados();
+  const contas = vaContasPara(k).filter(c => vaPostadosHoje(c.id) < num(d.postAuto.porDia || 3));
+  if (!contas.length) return { ok:false, resumo:'nenhuma conta marcada para postar sozinho combina com ' + vaDestino(k.destino).n + ' (ou todas já bateram o limite do dia).' };
+  k.posts = Array.isArray(k.posts) ? k.posts : [];
+  const legenda = k.legenda + (k.link ? '\n' + k.link : '') + '\n\n' + k.hashtags.join(' ');
+  let ok = 0, falhou = [];
+  for (const c of contas){
+    if (app.pubContaEstado){
+      try { const st = await app.pubContaEstado({ plataforma:c.rede, conta:c.id });
+            if (st && st.logado === false){ falhou.push((c.nome || vaRede(c.rede).n) + ' (falta entrar na conta)');
+              k.posts.push({ conta:c.id, rede:c.rede, nome:c.nome, dia:hoje(), em:Date.now(), ok:false, recado:'falta entrar na conta' }); continue; } } catch (e) {}
+    }
+    let r;
+    try {
+      r = await app.pubPublicar({ plataforma:c.rede, conta:c.id, contaNome:c.nome, video:k.videoPath,
+                                  titulo:vaRede(c.rede).pid === 'yts' ? k.frase : '', legenda, autoPublicar:true });
+    } catch (e) { r = { ok:false, motivo:String(e && e.message || e) }; }
+    const deu = !!(r && r.ok && r.publicou);
+    k.posts.push({ conta:c.id, rede:c.rede, nome:c.nome, dia:hoje(), em:Date.now(), ok:deu, talvez:!!(r && r.talvez),
+                   recado: deu ? 'publicado' : ((r && ((r.avisos || []).join(' · ') || r.motivo)) || 'não terminou') });
+    if (deu) ok++; else falhou.push((c.nome || vaRede(c.rede).n) + (r && r.talvez ? ' (confira na conta)' : ''));
+    await vaSalvar();
+  }
+  if (ok){
+    k.postadoEm = hoje();
+    if (!d.ativos.includes(hoje())) d.ativos.push(hoje());
+    if (k.planoDia && !d.plano.feitos.includes(k.planoDia)) d.plano.feitos.push(k.planoDia);
+  }
+  await vaSalvar();
+  const resumo = (ok ? 'postado em ' + ok + ' conta' + (ok === 1 ? '' : 's') : 'não consegui postar sozinho') +
+                 (falhou.length ? '; faltou: ' + falhou.join(', ') : '') + '.';
+  if (app.avisar) app.avisar('JeV · Postagem', resumo.charAt(0).toUpperCase() + resumo.slice(1));
+  return { ok: ok > 0, resumo };
+}
+async function vaAprovarEPostar(){
+  const k = vaKit(); if (!k) return;
+  if (VA.postandoAgora) return;
+  VA.postandoAgora = true;
+  toast('Postando nas suas contas… as janelas das redes vão abrir e fechar sozinhas.', 'ag');
+  try {
+    const r = await vaPostarNasContas(k);
+    toast(r.resumo.charAt(0).toUpperCase() + r.resumo.slice(1), r.ok ? 'ag' : 'aw');
+  } finally { VA.postandoAgora = false; vaRender(); }
+}
+function vaHTMLResultadoPosts(k){
+  const l = (k && k.posts) || [];
+  if (!l.length) return '';
+  return `<div class="card" style="margin:10px 0"><div class="hd"><i class="ti ti-send"></i>Onde este vídeo foi postado</div><div class="bd">
+    ${l.slice(-8).map(p => `<div style="padding:3px 0"><i class="ti ${p.ok ? 'ti-circle-check' : 'ti-alert-circle'}" style="color:${p.ok ? 'var(--green)' : '#B45309'}"></i>
+      <b>${esc(p.nome || vaRede(p.rede).n)}</b> · ${esc(vaRede(p.rede).n)} · ${esc(p.recado || '')}</div>`).join('')}
+  </div></div>`;
+}
+
+
+/* ================================================== Produtos do dia
+   Logo na entrada de Produtos: 10 sugestões que trocam todo dia, cada
+   uma com UM botão "Publicar" com a loja dela (Mercado Livre, Shopee,
+   Amazon, TikTok Shop ou venda direta). O clique faz tudo: monta o
+   roteiro, faz o vídeo na Higgsfield (o custo aparece no botão antes) e
+   posta nas contas marcadas em Contas e postagem.
+   De onde vêm: a Vitrine de afiliados e os seus produtos. Uma vez por
+   dia, se o Mercado Livre estiver logado no JeV, a lista é renovada
+   sozinha com o hub de afiliados (já com o seu link). */
+const VA_DD = { estado:{}, garimpando:false, custo:null, custoEm:0 };
+
+function vaDoDiaDados(){ const d = vaDados(); d.doDia = Object.assign({ dia:null, keys:[], garimpo:null }, d.doDia || {}); return d.doDia; }
+
+async function vaDoDiaLista(forcar){
+  const D = vaDoDiaDados();
+  const prods = await vaProdutos();
+  const porKey = {}; prods.forEach(p => porKey[p.key] = p);
+  if (!forcar && D.dia === hoje() && D.keys.length && D.keys.every(k => porKey[k]))
+    return D.keys.map(k => porKey[k]);
+  /* fora os que já foram postados nos últimos 7 dias */
+  const semana = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const recentes = new Set(vaDados().kits.filter(k => k.postadoEm && k.postadoEm >= semana).map(k => k.prodKey));
+  let cand = prods.filter(p => !recentes.has(p.key));
+  if (cand.length < 10) cand = prods.slice();
+  /* os que mais pagam primeiro, mas a janela anda um pouco a cada dia
+     para não repetir sempre os mesmos 10 */
+  cand.sort((a, b) => (b.parte - a.parte) || (b.vendas - a.vendas));
+  const topo = cand.slice(0, 40);
+  const doAno = Math.floor((new Date(hoje() + 'T12:00:00') - new Date(hoje().slice(0,4) + '-01-01T12:00:00')) / 86400000);
+  const ini = topo.length > 10 ? (doAno * 3) % topo.length : 0;
+  const lista = [];
+  for (let i = 0; i < topo.length && lista.length < 10; i++) lista.push(topo[(ini + i) % topo.length]);
+  lista.sort((a, b) => b.parte - a.parte);
+  D.dia = hoje(); D.keys = lista.map(p => p.key);
+  await vaSalvar();
+  return lista;
+}
+
+/* renova a Vitrine pelo hub de afiliados do Mercado Livre, sem tela */
+async function vaGarimpoDoDia(manual){
+  const app = (typeof APP === 'function') ? APP() : null;
+  const D = vaDoDiaDados();
+  if (VA_DD.garimpando) return { ok:false };
+  if (!app || !app.mlGarimpar){ if (manual) toast('Buscar produtos novos sozinho funciona no aplicativo do Windows.', 'aw'); return { ok:false }; }
+  if (!manual && D.garimpo === hoje()) return { ok:false };
+  try { const st = app.mlEstado ? await app.mlEstado() : null;
+        if (st && st.conectado === false){ if (manual){ toast('Entre no Mercado Livre pelo JeV uma vez (Mídia → Mercado Livre) para eu buscar sozinho.', 'aw'); } D.garimpo = hoje(); await vaSalvar(); return { ok:false }; } } catch (e) {}
+  VA_DD.garimpando = true; vaDoDiaRedesenhar();
+  let r;
+  try { r = await app.mlGarimpar((typeof ML !== 'undefined' && ML.filtros) || {}); } catch (e) { r = { ok:false, motivo:String(e && e.message || e) }; }
+  VA_DD.garimpando = false;
+  D.garimpo = hoje();
+  let n = 0;
+  if (r && r.ok && Array.isArray(r.achados)){
+    try {
+      if (typeof prepSalvarFichas === 'function' && typeof mlComoProduto === 'function') await prepSalvarFichas(r.achados.map(mlComoProduto));
+      const fichas = await dbGetAll('programas');
+      for (const p of r.achados){
+        if (!p.link) continue;
+        const f = fichas.find(x => String(x.produto || '').trim().toLowerCase() === String(p.n || '').trim().toLowerCase());
+        if (!f) continue;
+        await dbPut('programas', Object.assign({}, f, { url:p.link, plataforma:'Mercado Livre', comissao:p.comissao || f.comissao || 0, preco:p.preco || f.preco || 0 }));
+        n++;
+      }
+    } catch (e) { console.error('produtos do dia:', e); }
+    await vaDoDiaLista(true);
+    if (manual) toast(n + ' produto(s) novos do Mercado Livre, já com o seu link.', 'ag');
+  } else if (manual) toast((r && r.motivo) || 'Não consegui buscar no Mercado Livre agora.', 'aw');
+  await vaSalvar();
+  vaDoDiaRedesenhar();
+  return { ok:!!(r && r.ok), n };
+}
+
+/* quanto custa um vídeo, para aparecer no botão ANTES do clique */
+async function vaDoDiaCusto(){
+  if (VA_DD.custo && Date.now() - VA_DD.custoEm < 3600000) return VA_DD.custo;
+  const d = (typeof hggApp === 'function') ? hggApp() : null;
+  if (!d || !d.hgOrcar || vaSemChaveHg()) return null;
+  try {
+    const r = await d.hgOrcar([{ n:1, prompt:'UGC vertical video, person showing a product' }], { qualidade:'barato', segundos:10, formato:'9:16' });
+    if (r && r.ok){ VA_DD.custo = { usd:r.orcamento.usd, creditos:r.orcamento.creditos }; VA_DD.custoEm = Date.now(); }
+  } catch (e) {}
+  return VA_DD.custo;
+}
+
+function vaDoDiaRedesenhar(){
+  const el = document.querySelector('[data-va-dodia]');
+  if (el) vaDoDiaNoTopo(el.getAttribute('data-va-dodia')).catch(()=>{});
+}
+
+async function vaDoDiaNoTopo(un){
+  const body = document.getElementById('prd-body-' + un);
+  if (!body) return;
+  vaDados(); await vaHgEstado();
+  let box = body.querySelector('[data-va-dodia]');
+  if (!box){ box = document.createElement('div'); box.setAttribute('data-va-dodia', un); body.insertBefore(box, body.firstChild); }
+  box.innerHTML = await vaHTMLDoDiaTopo();
+  /* uma vez por dia, renova a lista sozinho (só se o ML estiver logado) */
+  if (vaDoDiaDados().garimpo !== hoje() && !VA_DD.garimpando) setTimeout(() => vaGarimpoDoDia(false).catch(()=>{}), 1500);
+  if (!VA_DD.custo && !vaSemChaveHg()) vaDoDiaCusto().then(c => { if (c) vaDoDiaRedesenhar(); }).catch(()=>{});
+}
+
+async function vaHTMLDoDiaTopo(){
+  const lista = await vaDoDiaLista(false);
+  const contas = vaContasAuto().length;
+  const c = VA_DD.custo;
+  const custo = c ? ' · ≈ US$ ' + String(c.usd).replace('.', ',') : '';
+  const avisos = [];
+  if (vaSemChaveHg()) avisos.push(`falta a chave do Higgsfield para fazer o vídeo`);
+  if (!contas) avisos.push(`nenhuma conta marcada para postar sozinho`);
+  const linhas = lista.map((p, i) => {
+    const dest = vaDestino(vaDestinoPadrao(p));
+    const st = VA_DD.estado[p.key] || {};
+    const kitHoje = vaDados().kits.find(k => k.prodKey === p.key && k.doDia && k.em === hoje());
+    const feito = kitHoje && kitHoje.postadoEm;
+    const acao = st.rodando ? `<span class="tt"><i class="ti ti-loader-2"></i> ${esc(st.passo || 'trabalhando')}…</span>`
+      : feito ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> postado</span>`
+      : `<button class="btn sm gn" onclick="vaPublicarDoDia('${esc(p.key)}')"><i class="ti ${dest.ic}"></i>Publicar · ${esc(dest.n)}${esc(custo)}</button>`;
+    return `<tr><td style="width:26px;font-weight:700;color:var(--muted)">${i + 1}</td>
+      <td><b>${esc(String(p.nome).slice(0, 70))}</b><div class="tt">${esc(p.plataforma || (p.origem === 'produto' ? 'Seu produto' : ''))}${p.preco ? ' · ' + moeda(p.preco) : ''}${st.recado ? ' · ' + esc(st.recado) : ''}</div></td>
+      <td style="white-space:nowrap"><span class="tt">${esc(p.rotulo)}</span><div style="font-weight:700;color:var(--green)">${moeda(p.parte)}</div></td>
+      <td style="text-align:right;white-space:nowrap">${acao}
+        ${kitHoje && !st.rodando ? `<button class="ib" title="Ver o vídeo e a legenda" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaAbrirKit(${kitHoje.id}${kitHoje.videoPath?',4':''}),200)"><i class="ti ti-eye"></i></button>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="card" style="margin-bottom:12px;border:2px solid var(--green)"><div class="hd"><i class="ti ti-bolt"></i>Produtos do dia · ${lista.length} sugestões
+      <span style="margin-left:auto;display:flex;gap:6px">
+        <button class="btn sm gh" onclick="vaGarimpoDoDia(true)" ${VA_DD.garimpando?'disabled':''}><i class="ti ti-refresh"></i>${VA_DD.garimpando ? 'Buscando…' : 'Buscar produtos novos'}</button>
+        <button class="btn sm gh" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200)"><i class="ti ti-users"></i>Contas</button></span></div><div class="bd">
+    ${avisos.length ? `<div class="al aw" style="margin-bottom:8px"><i class="ti ti-alert-triangle"></i><div>Para o clique fazer tudo sozinho: ${avisos.join(' e ')}. <a href="#" onclick="prdStab('${esc(vaDoDiaUn())}','va');setTimeout(()=>vaIr('contas'),200);return false"><b>Resolver em Contas e postagem</b></a>.</div></div>` : ''}
+    ${lista.length ? `<div class="tt" style="margin-bottom:6px">Um clique em <b>Publicar</b> faz o roteiro, o vídeo com a pessoa e posta nas suas contas marcadas, com o seu link da loja.${c ? ' Cada vídeo custa cerca de US$ ' + String(c.usd).replace('.', ',') + ' (' + c.creditos + ' créditos) na Higgsfield.' : ''}</div>
+      <table><tbody>${linhas}</tbody></table>`
+      : `<div class="empty"><i class="ti ti-shopping-bag"></i><b>Ainda não há produtos para sugerir</b>Clique em <b>Buscar produtos novos</b> (Mercado Livre logado no JeV) ou adicione itens na Vitrine de afiliados.</div>`}
+  </div></div>`;
+}
+function vaDoDiaUn(){ const el = document.querySelector('[data-va-dodia]'); return (el && el.getAttribute('data-va-dodia')) || 'produtos'; }
+
+/* o clique que faz tudo */
+async function vaPublicarDoDia(key){
+  const st = VA_DD.estado[key] = { rodando:true, passo:'montando o roteiro' };
+  const passo = t => { st.passo = t; vaDoDiaRedesenhar(); };
+  passo('montando o roteiro');
+  try {
+    const p = (await vaProdutos()).find(x => x.key === key);
+    if (!p){ st.recado = 'produto não encontrado'; return; }
+    const d = vaDados();
+    const n = d.kits.length;
+    const op = { quem:'pessoa', persId: d.personagens[0] ? d.personagens[0].id : 'aleatorio',
+                 estilo: VA_PLANO_ESTILOS[n % VA_PLANO_ESTILOS.length], dur:10, detalhe:'', destino:vaDestinoPadrao(p) };
+    const k = await vaCriarKit(p, op, null, { auto:true, doDia:true });
+    if (!vaTemHg() || vaSemChaveHg()){ st.recado = 'roteiro pronto; falta a chave do Higgsfield para o vídeo'; return; }
+    passo('conferindo o custo');
+    const o = await vaHgOrcarKit(k);
+    if (!o.ok){ st.recado = 'roteiro pronto; o vídeo não saiu: ' + o.motivo; return; }
+    const teto = num(vaPiloto().tetoDiaUsd) || 3;
+    if (o.conta.usd > teto){
+      st.rodando = false; st.recado = 'este vídeo custaria US$ ' + o.conta.usd + ', acima do seu teto de US$ ' + teto;
+      vaDoDiaRedesenhar();
+      confirmar('Fazer o vídeo mesmo assim?', 'Este vídeo custa cerca de US$ ' + o.conta.usd + ' (' + o.conta.creditos + ' créditos), acima do teto de US$ ' + teto + ' por vídeo.',
+        async () => { st.rodando = true; await vaPublicarDoDiaVideo(k, o.qualidade, st, passo); st.rodando = false; vaDoDiaRedesenhar(); });
+      return;
+    }
+    await vaPublicarDoDiaVideo(k, o.qualidade, st, passo);
+  } catch (e) {
+    st.recado = 'parou: ' + String(e && e.message || e);
+  } finally { st.rodando = false; vaDoDiaRedesenhar(); }
+}
+async function vaPublicarDoDiaVideo(k, qualidade, st, passo){
+  passo('fazendo o vídeo na Higgsfield (alguns minutos)');
+  const d = (typeof hggApp === 'function') ? hggApp() : null;
+  if (d && d.hgAoAndar && !VA._ouvindoDD){ VA._ouvindoDD = true; d.hgAoAndar(x => { Object.values(VA_DD.estado).forEach(s => { if (s.rodando && /Higgsfield/.test(s.passo || '')) s.passo = 'fazendo o vídeo: ' + (x.texto || ''); }); vaDoDiaRedesenhar(); }); }
+  const r = await vaHgGerarKit(k, qualidade);
+  if (!r.ok){ st.recado = 'o vídeo não saiu: ' + r.motivo; return; }
+  if (!vaContasPara(k).length){ st.recado = 'vídeo pronto; marque uma conta em Contas e postagem para postar sozinho'; return; }
+  passo('postando nas suas contas');
+  const pr = await vaPostarNasContas(k);
+  st.recado = pr.resumo;
+  toast(vaCap(pr.resumo), pr.ok ? 'ag' : 'aw');
 }
 /* =========================================================================
    INICIALIZAÇÃO

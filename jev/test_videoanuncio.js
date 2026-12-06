@@ -127,6 +127,57 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   t('piloto monta 1 kit por dia e não repete', pil.n1===pil.n0+1 && pil.n2===pil.n1 && pil.auto, JSON.stringify(pil));
   await pg.evaluate(()=>{ VA.kitId=null; vaIr('gerar'); }); await pg.waitForTimeout(400);
   t('fila Para aprovar aparece', await pg.locator('text=Para aprovar (').count()===1);
+  // contas e postagem (com um aplicativo de mentira no lugar do Windows)
+  await pg.evaluate(()=>{ window.__pub=[]; window.__chave=null; window.JeVDesktop = Object.assign(window.JeVDesktop||{}, {
+    hgEstado: async()=> window.__chave ? {ok:true,temChave:true,pronto:true,chave:'ab12'} : {ok:true,temChave:false,recado:'Nenhuma chave do Higgsfield está configurada neste computador.'},
+    hgGuardarChave: async(i,s)=>{ window.__chave={i,s}; return {ok:true}; },
+    hgEsquecerChave: async()=>{ window.__chave=null; return true; },
+    pubEntrar: async(d)=>{ window.__entrou=d; return {ok:true}; },
+    pubContaEstado: async(d)=>({ok:true, logado: d.conta!==window.__semLogin}),
+    pubContaSair: async()=>true,
+    pubPublicar: async(d)=>{ window.__pub.push(d); return {ok:true, anexou:true, escreveu:true, publicou:true}; },
+    avisar: ()=>{}, ehAplicativo:true }); VA._hgEstEm=0; VA.hgEst=null; });
+  await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(700);
+  t('aba Contas e postagem aparece', await pg.locator('text=Minhas contas nas redes').count()===1);
+  t('sem chave: mostra o campo para colar a chave', await pg.locator('#va-hg-id').count()===1);
+  await pg.fill('#va-hg-id','ID123'); await pg.fill('#va-hg-seg','SEG456');
+  await pg.click('button:has-text("Guardar a chave")'); await pg.waitForTimeout(600);
+  t('guardar a chave chama o aplicativo e mostra funcionando', await pg.evaluate(()=>window.__chave&&window.__chave.i==='ID123') && await pg.locator('text=Chave funcionando').count()===1);
+  await pg.selectOption('#va-ct-rede','tt'); await pg.fill('#va-ct-nome','@achadinhos'); await pg.click('button:has-text("Adicionar conta")'); await pg.waitForTimeout(500);
+  await pg.selectOption('#va-ct-rede','ig'); await pg.fill('#va-ct-nome','@casa.ig'); await pg.click('button:has-text("Adicionar conta")'); await pg.waitForTimeout(500);
+  t('duas contas na lista', await pg.evaluate(()=>vaDados().contas.length)===2);
+  await pg.click('td button.btn.sm >> nth=0'); await pg.waitForTimeout(300);
+  t('Entrar abre a janela da rede na sessão daquela conta', await pg.evaluate(()=>window.__entrou && window.__entrou.plataforma==='tt' && !!window.__entrou.conta));
+  await pg.screenshot({path:'/tmp/va-12-contas.png', fullPage:true});
+  // postar sozinho: kit da TikTok Shop só vai para o TikTok
+  const ps = await pg.evaluate(async()=>{ const k=vaDados().kits.find(x=>!x.postadoEm) || vaDados().kits[0]; k.postadoEm=null; k.posts=[]; k.videoPath='C:\\JeV\\teste\\v.mp4'; k.destino='tiktok'; VA.kitId=k.id; await vaSalvar(); const r=await vaPostarNasContas(k); return {r, pub:window.__pub.map(x=>x.plataforma+':'+x.autoPublicar), post:k.postadoEm, posts:k.posts.length}; });
+  t('postar sozinho: só a conta do TikTok recebe, com autoPublicar', ps.r.ok && ps.pub.join()==='tt:true' && ps.post && ps.posts===1, JSON.stringify(ps));
+  const ps2 = await pg.evaluate(async()=>{ window.__pub=[]; const k=vaKit(); k.postadoEm=null; k.destino='shopee'; window.__semLogin=vaDados().contas[1].id; const r=await vaPostarNasContas(k); return {r, pub:window.__pub.map(x=>x.plataforma)}; });
+  t('conta sem login é pulada e avisada', ps2.pub.join()==='tt' && /falta entrar/.test(ps2.r.resumo), JSON.stringify(ps2));
+  const lim = await pg.evaluate(async()=>{ window.__pub=[]; const d=vaDados(); d.postAuto.porDia=2; const k=vaKit(); k.postadoEm=null; const r=await vaPostarNasContas(k); return {r, n:window.__pub.length}; });
+  t('respeita o limite por dia', lim.n===0 && !lim.r.ok, JSON.stringify(lim));
+  await pg.evaluate(()=>{ vaDados().postAuto.porDia=5; window.__semLogin=null; vaAbrirKit(vaKit().id, 4); }); await pg.waitForTimeout(600);
+  t('passo 4 mostra Aprovar e postar sozinho', await pg.locator('button:has-text("Aprovar e postar sozinho")').count()===1);
+  t('passo 4 mostra onde foi postado', await pg.locator('text=Onde este vídeo foi postado').count()===1);
+  await pg.screenshot({path:'/tmp/va-13-passo4-auto.png', fullPage:true});
+  // piloto + postagem sozinha
+  const pa = await pg.evaluate(async()=>{ window.__pub=[]; window.JeVDesktop.hgOrcar=async()=>({ok:true,orcamento:{creditos:10,usd:0.5},teto:5,passouDoTeto:false,qualidade:'barato'}); window.JeVDesktop.hgGerar=async()=>({ok:true,arquivos:[{caminho:'C:\\JeV\\v2.mp4'}],recado:'ok'}); const d=vaDados(); d.postAuto.ligado=true; const P=vaPiloto(); P.ligado=true; P.video=true; P.tetoDiaUsd=3; P.hora='00:00'; P.ultimo=null; d.contas.forEach(c=>c.auto=true); await vaSalvar(); await vaPilotoChecar(); const k=vaDados().kits.find(x=>x.auto&&x.videoPath==='C:\\JeV\\v2.mp4'); return {pub:window.__pub.length, kit:!!k, posted:k&&k.postadoEm}; });
+  t('piloto faz o vídeo e posta sozinho quando ligado', pa.kit && pa.pub>=1 && pa.posted, JSON.stringify(pa));
+  // produtos do dia na entrada de Produtos
+  await pg.evaluate(async()=>{ for(let i=0;i<14;i++) await dbAdd('programas',{produto:'Produto teste '+i,plataforma:i%2?'Shopee':'Mercado Livre',url:'https://x/'+i,comissao:5+i,preco:50+i,ativo:true}); vaDados().doDia=null; VA_DD.custo={usd:0.4,creditos:8}; VA_DD.custoEm=Date.now(); window.JeVDesktop.mlEstado=async()=>({conectado:false}); });
+  await pg.evaluate(()=>{ PRD_TAB['produtos']='cat'; go('produtos'); }); await pg.waitForTimeout(1200);
+  t('Produtos do dia aparece no Catálogo', await pg.locator('text=Produtos do dia · 10 sugestões').count()===1);
+  t('10 botões Publicar com a loja e o custo', await pg.locator('button:has-text("Publicar ·")').count()===10 && await pg.locator('button:has-text("Publicar · Mercado Livre")').count()>0 && await pg.locator('button:has-text("US$ 0,4")').count()>0);
+  const mesma = await pg.evaluate(async()=>{ const a=(await vaDoDiaLista(false)).map(p=>p.key).join(); const b=(await vaDoDiaLista(false)).map(p=>p.key).join(); return a===b; });
+  t('a lista do dia não muda no mesmo dia', mesma);
+  await pg.screenshot({path:'/tmp/va-14-dodia.png'});
+  const um = await pg.evaluate(async()=>{ window.__pub=[]; const d=vaDados(); d.postAuto.porDia=50; d.contas.forEach(c=>c.auto=true); window.__semLogin=null; const k0=(await vaDoDiaLista(false)).find(p=>p.plataforma==='Shopee'); await vaPublicarDoDia(k0.key); const k=d.kits.find(x=>x.prodKey===k0.key&&x.doDia); return {pub:window.__pub.map(x=>x.plataforma), destino:k&&k.destino, video:k&&k.videoPath, posted:k&&k.postadoEm, st:VA_DD.estado[k0.key]}; });
+  t('um clique: roteiro + vídeo + postagem (Shopee vai para TikTok e Instagram)', um.destino==='shopee' && um.video && um.posted && um.pub.includes('tt') && um.pub.includes('ig'), JSON.stringify(um));
+  await pg.waitForTimeout(500);
+  t('linha mostra postado', await pg.locator('[data-va-dodia] >> text=postado').count()>=1);
+  const caro = await pg.evaluate(async()=>{ window.JeVDesktop.hgOrcar=async()=>({ok:true,orcamento:{creditos:500,usd:9},teto:5,passouDoTeto:true,qualidade:'barato'}); let gerou=false; window.JeVDesktop.hgGerar=async()=>{gerou=true;return {ok:true,arquivos:[{caminho:'x.mp4'}]}}; const p=(await vaDoDiaLista(false)).find(x=>!vaDados().kits.some(k=>k.prodKey===x.key&&k.doDia)); await vaPublicarDoDia(p.key); return {gerou, st:VA_DD.estado[p.key]}; });
+  t('acima do teto: pergunta antes de gastar', !caro.gerou && /acima do seu teto/.test(caro.st.recado) && await pg.locator('text=Fazer o vídeo mesmo assim?').count()===1, JSON.stringify(caro));
+  await pg.evaluate(()=>{ try{closeModal('mk-form')}catch(e){} });
   t('sem erro de página (v2)', errs.length===0, errs.join(' | '));
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
