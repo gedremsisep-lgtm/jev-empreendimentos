@@ -139,7 +139,7 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
     pubContaEstado: async(d)=>({ok:true, logado: d.conta!==window.__semLogin}),
     pubContaSair: async()=>true,
     pubPublicar: async(d)=>{ window.__pub.push(d); return {ok:true, anexou:true, escreveu:true, publicou:true}; },
-    avisar: ()=>{}, ehAplicativo:true }); VA._hgEstEm=0; VA.hgEst=null; });
+    avisar: ()=>{}, ehAplicativo:true }); VA._hgEstEm=0; VA.hgEst=null; vaDados().motor='higgsfield'; });
   await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(700);
   t('aba Contas e postagem aparece', await pg.locator('text=Minhas contas nas redes').count()===1);
   t('sem chave: mostra o campo para colar a chave', await pg.locator('#va-hg-id').count()===1);
@@ -199,7 +199,7 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   t('Kwai mostra "só pelo celular"', await pg.locator('#va-corpo >> text=só pelo celular').count()>=1);
 
   // 1.0.57: Produzir / Assistir / Publicar, sem passo a passo; detalhe da conta
-  await pg.evaluate(()=>{ VA_DD.estado={}; closeModal('mk-conf'); window.JeVDesktop.hgOrcar=async()=>({ok:true,orcamento:{creditos:10,usd:0.5},teto:5,passouDoTeto:false,qualidade:'barato'}); }); await pg.evaluate(()=>prdStab(vaDoDiaUn(),'cat')); await pg.waitForTimeout(800);
+  await pg.evaluate(()=>{ vaDados().motor='higgsfield'; VA_DD.estado={}; closeModal('mk-conf'); window.JeVDesktop.hgOrcar=async()=>({ok:true,orcamento:{creditos:10,usd:0.5},teto:5,passouDoTeto:false,qualidade:'barato'}); }); await pg.evaluate(()=>prdStab(vaDoDiaUn(),'cat')); await pg.waitForTimeout(800);
   t('linha tem Produzir e Publicar, sem o olho', await pg.locator('[data-va-dodia] button:has-text("Produzir")').count()>=1 && await pg.locator('[data-va-dodia] .ti-eye').count()===0);
   const pz = await pg.evaluate(async()=>{ window.__pub=[]; const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key)); window.JeVDesktop.hgGerar=async()=>({ok:true,arquivos:[{caminho:'C:\\JeV\\v3.mp4'}],recado:'ok'}); const k=await vaProduzirDoDia(alvo.key); return {video:k&&k.videoPath, pub:window.__pub.length, modal:document.getElementById('mk-form').classList.contains('on'), key:alvo.key}; });
   t('Produzir faz o vídeo, não posta e abre o vídeo para assistir', pz.video==='C:\\JeV\\v3.mp4' && pz.pub===0 && pz.modal, JSON.stringify(pz));
@@ -212,5 +212,43 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   await pg.click('td button:has-text("Detalhes") >> nth=0'); await pg.waitForTimeout(400);
   await pg.screenshot({path:'/tmp/va-31-conta.png', fullPage:true});
   t('detalhe da conta mostra postados e a lista', await pg.locator('text=Últimos 7 dias').count()===1);
+
+  // 1.0.58: a Shopee acha os produtos e já traz o link
+  const shp = await pg.evaluate(async()=>{
+    window.JeVDesktop.shEstado=async()=>({ok:true,temChave:true,valendo:true});
+    window.JeVDesktop.shOfertas=async(o)=>({ok:true,itens:[{id:'9'+o.ordem,nome:'Mop Giratório '+o.ordem,preco:45,comissao:12,ganho:5.4,vendas:5000,nota:4.8,capa:'https://cf.shopee/img.jpg',url:'https://shopee.com.br/p-i.1.9',link:'https://s.shopee.com.br/abc'+o.ordem}]});
+    await vaGarimpoDoDia(true);
+    const f=(await dbGetAll('programas')).filter(x=>x.plataforma==='Shopee' && /Mop/.test(x.produto));
+    const lista=await vaDoDiaLista(false);
+    return { fichas:f.length, link:f[0]&&f[0].url, capa:f[0]&&f[0].capa, noTopo: (await vaProdutos()).some(p=>/Mop/.test(p.nome) && /s\.shopee/.test(p.link) && p.capa) };
+  });
+  t('Buscar produtos traz os da Shopee com o seu link e a foto', shp.fichas===2 && /s\.shopee/.test(shp.link) && !!shp.capa, JSON.stringify(shp));
+  t('e entram nos produtos do vídeo, com link e foto', shp.noTopo, JSON.stringify(shp));
+  await pg.evaluate(()=>{ VA.shEst=null; prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('lojas')); await pg.waitForTimeout(700);
+  t('Lojas mostra a chave da Shopee funcionando', await pg.locator('text=Chave funcionando: os produtos da Shopee').count()===1);
+
+  // 1.0.58: vídeo e imagens grátis, no computador (padrão)
+  const gr = await pg.evaluate(async()=>{
+    closeModal('mk-form'); await vaMotorMudar('gratis'); VA_DD.estado={};
+    const J=window.JeVDesktop; const chamadas={hg:0,inst:0,img:null,criar:null};
+    J.hgGerar=async()=>{chamadas.hg++; return {ok:false,motivo:'não devia'};};
+    J.estEstado=async()=>({pronto:false}); J.estInstalar=async()=>{chamadas.inst++; return {ok:true};};
+    J.estMidiaBaixar=async()=>({ok:true,arquivos:[{caminho:'C:\\JeV\\foto.jpg'}]});
+    J.vaImagens=async(d)=>{chamadas.img=d; return {ok:true,pasta:'C:\\JeV\\anuncios\\x',arquivos:['feed_1x1','feed_4x5','story_9x16','facebook_1200x628','pinterest_2x3','amazon_branco'].map(p=>({caminho:'C:\\JeV\\anuncios\\x\\'+p+'.jpg',peca:p,uso:p}))};};
+    J.estCriar=async(d)=>{chamadas.criar=d; return {ok:true,arquivos:[{caminho:'C:\\JeV\\v-vertical.mp4',formato:'9:16'},{caminho:'C:\\JeV\\v-horizontal.mp4',formato:'16:9'},{caminho:'C:\\JeV\\v-quadrado.mp4',formato:'1:1'}]};};
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key);
+    return { video:k&&k.videoPath, videos:k&&(k.videos||[]).length, imgs:k&&(k.imagens||[]).length, hg:chamadas.hg, inst:chamadas.inst,
+             fotoImg:chamadas.img&&chamadas.img.foto, primeiraCena:chamadas.criar&&chamadas.criar.arquivos[0], cenas:chamadas.criar&&chamadas.criar.roteiro.cenas.length,
+             modalImgs:document.querySelectorAll('#mk-form img').length, modal:document.getElementById('mk-form').classList.contains('on') };
+  });
+  t('grátis: instala na 1ª vez, faz imagens e vídeo sem Higgsfield', gr.video==='C:\\JeV\\v-vertical.mp4' && gr.videos===3 && gr.imgs===6 && gr.hg===0 && gr.inst===1 && gr.fotoImg==='C:\\JeV\\foto.jpg', JSON.stringify(gr));
+  t('grátis: a imagem do Stories abre o vídeo e o roteiro tem cenas', /story_9x16/.test(gr.primeiraCena||'') && gr.cenas>=2, JSON.stringify(gr));
+  t('grátis: Assistir mostra as 6 imagens do anúncio', gr.modal && gr.modalImgs===6, JSON.stringify(gr));
+  await pg.screenshot({path:'/tmp/va-40-gratis.png', fullPage:true});
+  await pg.evaluate(()=>{ closeModal('mk-form'); prdStab(vaDoDiaUn(),'cat'); }); await pg.waitForTimeout(700);
+  t('grátis: sem aviso de chave do Higgsfield na lista', await pg.locator('[data-va-dodia] >> text=falta a chave do Higgsfield').count()===0 && await pg.locator('[data-va-dodia] >> text=de graça').count()>=1);
+  await pg.evaluate(()=>{ prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
+  t('Contas mostra a escolha Grátis / Higgsfield', await pg.locator('#va-corpo button:has-text("Grátis, no seu computador")').count()===1);
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
