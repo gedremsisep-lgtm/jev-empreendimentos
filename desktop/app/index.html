@@ -909,7 +909,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.59';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.60';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -29188,6 +29188,29 @@ function vaFala(estilo, p, gancho, quem, dest){
   return `${gancho} ${meio} ${fecho}`.replace(/\s+/g, ' ').trim();
 }
 
+/* ROTEIRO DE 20 SEGUNDOS — o formato que mais segura e vende no Reels/TikTok.
+   Cinco blocos, ~50 palavras (fala natural ≈ 2,6 palavras por segundo):
+     0–3 s   gancho que para a rolagem
+     3–7 s   a dor de quem assiste
+     7–13 s  o produto resolvendo, mostrado em uso
+     13–17 s a prova (quantos já compraram, ou o que surpreende)
+     17–20 s preço e para onde clicar                                     */
+function vaFala20(estilo, p, gancho, quem, dest){
+  dest = dest || VA_DESTINOS[0];
+  if (estilo.id === 'semfala') return '';
+  const curto = vaCurto(p.nome);
+  const benef = String(p.benef || '').split(/[.!?]/)[0].trim();
+  const vendas = num(p.vendas);
+  const dor = `Sabe quando você vive ${vaDor(p)}?`;
+  const uso = benef ? `Com ${curto}, ${benef.charAt(0).toLowerCase() + benef.slice(1)}.`
+                    : `Com ${curto} isso acaba: é só usar e pronto, prático e rápido.`;
+  const prova = vendas >= 1000 ? `Não é à toa que já passou de ${vendas >= 10000 ? Math.floor(vendas / 1000) + ' mil' : vendas.toLocaleString('pt-BR')} vendidos.`
+              : vendas >= 100 ? `Já são mais de ${vendas} pessoas usando e aprovando.`
+              : `E o acabamento é bem melhor do que eu esperava.`;
+  const preco = p.preco ? `E tá saindo por só ${moeda(p.preco)}.` : 'E o preço tá muito bom.';
+  return [gancho, dor, uso, prova, preco, dest.cta].join(' ').replace(/\s+/g, ' ').trim();
+}
+
 function vaFrase(estilo, p){
   const curto = vaCurto(p.nome);
   const benef = String(p.benef || '').split(/[.!?,]/)[0].trim();
@@ -29269,7 +29292,7 @@ function vaMontarKit(p, op, idxGancho){
   }
   const dest = vaDestino(op.destino || vaDestinoPadrao(p));
   const gancho = vaGancho(estilo, p, idxGancho || 0);
-  const fala = vaFala(estilo, p, estilo.id === 'semfala' ? '' : gancho, op.quem, dest);
+  const fala = (num(op.dur) >= 15 ? vaFala20 : vaFala)(estilo, p, estilo.id === 'semfala' ? '' : gancho, op.quem, dest);
   const tags = vaHashtags(p);
   if (dest.id === 'tiktok') tags.push('#tiktokshop');
   if (dest.id === 'ml' && !tags.includes('#mercadolivre')) tags.push('#mercadolivre');
@@ -29278,7 +29301,10 @@ function vaMontarKit(p, op, idxGancho){
   return {
     gancho, fala,
     imagem: vaPromptImagem(p, op.quem, pessoaEN, estilo, op.detalhe),
-    video:  vaPromptVideo(p, op.quem, pessoaEN, estilo, fala, op.dur || 10, op.detalhe),
+    /* a IA paga faz 10 s por vez: o prompt dela leva a fala curta */
+    video:  vaPromptVideo(p, op.quem, pessoaEN, estilo,
+              num(op.dur) >= 15 ? vaFala(estilo, p, estilo.id === 'semfala' ? '' : gancho, op.quem, dest) : fala,
+              Math.min(num(op.dur) || 10, 10), op.detalhe),
     frase:  vaFrase(estilo, p),
     legenda: vaLegenda(estilo, p, dest),
     hashtags: [...new Set(tags)], destino: dest.id,
@@ -30036,6 +30062,8 @@ async function vaMontarPerfil(){
 
 /* ------------------------------------------------------- Plano de 30 dias */
 const VA_PLANO_ESTILOS = ['ugc','hook','asmr','prova','unbox','lista','cenas','semfala'];
+/* os produtos do dia têm sempre alguém falando (roteiro de 20 s) */
+const VA_ESTILOS_FALADOS = ['ugc','hook','prova','unbox','lista','cenas'];
 function vaDiaDoPlano(inicio){
   const ms = new Date(hoje() + 'T12:00:00') - new Date(inicio + 'T12:00:00');
   return Math.min(30, Math.max(1, Math.floor(ms / 86400000) + 1));
@@ -30309,6 +30337,9 @@ async function vaHTMLContas(){
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn ${gr ? 'gn' : 'gh'}" onclick="vaMotorMudar('gratis')"><i class="ti ${gr ? 'ti-circle-check' : 'ti-device-desktop'}"></i>Grátis, no seu computador</button>
       <button class="btn ${gr ? 'gh' : 'gn'}" onclick="vaMotorMudar('higgsfield')"><i class="ti ${gr ? 'ti-user' : 'ti-circle-check'}"></i>Higgsfield (pessoa apresentando, pago)</button></div>
+    ${gr ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><b>Apresentadora falando do produto (20 s)</b>
+      <button class="btn sm ${vaDados().apresentadora !== false ? 'gn' : 'gh'}" onclick="vaAprMudar(${vaDados().apresentadora === false})"><i class="ti ${vaDados().apresentadora !== false ? 'ti-circle-check' : 'ti-user'}"></i>${vaDados().apresentadora !== false ? 'Ligada' : 'Desligada'}</button>
+      <span class="tt">Uma pessoa fictícia fala o roteiro com a boca acompanhando a voz, e as fotos do produto aparecem ao lado. Roda na placa NVIDIA; instala sozinha no 1º vídeo (uns 4 GB).</span></div>` : ''}
     <div class="tt" style="margin-top:8px">${gr ? 'Sem crédito: a foto real do produto, cenário feito por IA grátis, voz de IA no computador. Saem 3 vídeos (Reels/TikTok, YouTube, feed) e 6 imagens (Instagram, Stories, Facebook, Pinterest e a foto de fundo branco da Amazon).' : 'Cada vídeo gasta créditos da Higgsfield. Acima do seu teto o JeV pergunta antes.'}</div>
   </div></div>`;
   const hgCard = motorCard + (gr ? '' : `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-key"></i>Higgsfield (faz o vídeo com a pessoa)</div><div class="bd">
@@ -30776,6 +30807,22 @@ async function vaProduzirGratis(k, key){
   try { im = await d.vaImagens({ id:k.id, foto, fotos, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
                                  loja:vaDestino(k.destino).n, cupom:k.cupom || '' }); } catch (x) {}
   if (im && im.ok){ k.imagens = im.arquivos; k.pastaImagens = im.pasta; }
+  /* a apresentadora: ela fala o roteiro de 20 s e o produto aparece ao lado */
+  let apr = null;
+  if (vaDados().apresentadora !== false && d.aprCriar && d.aprEstado){
+    let ae = null; try { ae = await d.aprEstado(); } catch (x) {}
+    if (ae && !ae.pronto && ae.pode_instalar && d.aprInstalar){
+      passo('instalando a apresentadora (só na primeira vez, uns 4 GB)');
+      try { const ii = await d.aprInstalar(); if (ii && ii.ok) ae = ii.estado || { pronto:true }; else k.aprMotivo = (ii && ii.motivo) || ''; } catch (x) {}
+    }
+    if (ae && ae.pronto){
+      passo('a apresentadora está gravando o vídeo');
+      const pers = vaPersonagem(k.persId);
+      try { apr = await d.aprCriar({ descricao:(pers && pers.en) || VA_APRESENTADORA_PADRAO, fotos,
+                                     cenas:vaRoteiroGratis(k).cenas, preco:k.preco, titulo:k.prodNome }); } catch (x) {}
+      if (!(apr && apr.ok)) k.aprMotivo = (apr && apr.motivo) || 'não saiu';
+    } else if (ae && !k.aprMotivo) k.aprMotivo = ae.motivo || '';
+  }
   passo('montando o vídeo com voz e legenda');
   const story = (k.imagens || []).find(a => a.peca === 'story_9x16');
   let r = null;
@@ -30785,13 +30832,20 @@ async function vaProduzirGratis(k, key){
   if (!r || !r.ok) return falhou((r && r.motivo) || 'a montagem não terminou');
   const v = r.arquivos.find(a => a.formato === '9:16') || r.arquivos[0];
   k.videoPath = v.caminho; k.videos = r.arquivos; k.passo = 4; k.videoIA = false; k.gratis = true;
+  if (apr && apr.ok && apr.arquivos[0]){
+    /* com a apresentadora, é o vídeo dela que vai para o Reels/TikTok */
+    k.videoPath = apr.arquivos[0].caminho; k.apresentadora = true; k.aprSincronia = !!apr.sincronia; k.aprMotivo = '';
+    k.videos = [{ caminho:apr.arquivos[0].caminho, formato:'9:16', apresentadora:true }].concat(r.arquivos);
+  }
   await vaSalvar();
   const nCarr = (k.imagens || []).filter(a => /^carrossel_/.test(a.peca)).length;
-  st.recado = 'vídeo' + (nCarr ? ', carrossel de ' + nCarr + ' fotos' : '') + ' e ' + ((k.imagens || []).length - nCarr) + ' imagens prontos, sem gastar crédito' + (k.fotosDaInternet ? ' (fotos achadas na internet: confira se é o mesmo produto)' : '');
+  st.recado = (k.apresentadora ? 'vídeo com a apresentadora' + (k.aprSincronia ? '' : ' (sem a boca sincronizada)') : 'vídeo') + (nCarr ? ', carrossel de ' + nCarr + ' fotos' : '') + ' e ' + ((k.imagens || []).length - nCarr) + ' imagens prontos, sem gastar crédito' + (k.fotosDaInternet ? ' (fotos achadas na internet: confira se é o mesmo produto)' : '');
   toast('Vídeo e imagens prontos: ' + String(k.prodNome).slice(0, 40), 'ag');
   if (!VA_DD._publicando) vaAssistirDoDia(k.id);
   return k;
 }
+const VA_APRESENTADORA_PADRAO = 'a friendly Brazilian woman in her early 30s, long wavy dark brown hair, warm light-brown skin, natural makeup, wearing a simple white blouse';
+async function vaAprMudar(lig){ vaDados().apresentadora = !!lig; await vaSalvar(); vaRender(); }
 const VA_FORMATO_USO = { '9:16':'Reels, TikTok, Shorts, Kwai', '16:9':'YouTube e Facebook', '1:1':'Feed do Instagram e Facebook' };
 
 function vaDoDiaKit(key){ return vaDados().kits.find(k => k.prodKey === key && k.doDia && k.em === hoje()); }
@@ -30810,7 +30864,7 @@ async function vaProduzirDoDia(key, depois){
     if (!k){
       const d = vaDados(), n = d.kits.length;
       const op = { quem:'pessoa', persId: d.personagens[0] ? d.personagens[0].id : 'aleatorio',
-                   estilo: VA_PLANO_ESTILOS[n % VA_PLANO_ESTILOS.length], dur:10, detalhe:'', destino:vaDestinoPadrao(p) };
+                   estilo: VA_ESTILOS_FALADOS[n % VA_ESTILOS_FALADOS.length], dur:20, detalhe:'', destino:vaDestinoPadrao(p) };
       k = await vaCriarKit(p, op, null, { auto:true, doDia:true });
     }
     if (vaMotor() === 'gratis') return await vaProduzirGratis(k, key);
