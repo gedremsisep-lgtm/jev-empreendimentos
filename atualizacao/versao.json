@@ -1,16 +1,22 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.59",
-  "arquivo": "jev-1.0.59.html",
+  "versao": "1.0.60",
+  "arquivo": "jev-1.0.60.html",
   "data": "2026-12-06",
-  "sha256": "8c5f42dad44e21b27c8db7c055e705e2a29597845075f6e17829845a213f0bec",
-  "tamanho": 2779943,
+  "sha256": "7634099097f7825c263997ca38d688404c58a0f4d463985ebda03dec4fcfd5c4",
+  "tamanho": 2784190,
   "notas": [
-    "Produto sem anúncio: o JeV busca as fotos na internet e faz um carrossel de 5 fotos e o vídeo",
-    "Carrossel pronto para Instagram e Facebook em todo Produzir"
+    "Apresentadora falando do produto: vídeo de 20 s com a boca sincronizada, grátis na placa NVIDIA",
+    "Roteiro dos anúncios otimizado para 20 segundos"
   ],
-  "substitui": "1.0.58",
+  "substitui": "1.0.59",
   "anteriores": [
+    {
+      "versao": "1.0.59",
+      "arquivo": "jev-1.0.59.html",
+      "sha256": "8c5f42dad44e21b27c8db7c055e705e2a29597845075f6e17829845a213f0bec",
+      "data": "2026-12-06"
+    },
     {
       "versao": "1.0.58",
       "arquivo": "jev-1.0.58.html",
@@ -40,12 +46,6 @@
       "arquivo": "jev-1.0.54.html",
       "sha256": "c12f5bbb55d36d650f13c52099f261b499e7392ece336e47db41278f5e80f5dc",
       "data": "2026-12-06"
-    },
-    {
-      "versao": "1.0.53",
-      "arquivo": "jev-1.0.53.html",
-      "sha256": "3c87b8b21d83d68ab374f77c786b77399e6b135cf8ec453e8e39a2637374f476",
-      "data": "2026-12-04"
     }
   ]
 }
