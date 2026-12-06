@@ -1,17 +1,23 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.53",
-  "arquivo": "jev-1.0.53.html",
-  "data": "2026-12-04",
-  "sha256": "3c87b8b21d83d68ab374f77c786b77399e6b135cf8ec453e8e39a2637374f476",
-  "tamanho": 2649484,
+  "versao": "1.0.54",
+  "arquivo": "jev-1.0.54.html",
+  "data": "2026-12-06",
+  "sha256": "c12f5bbb55d36d650f13c52099f261b499e7392ece336e47db41278f5e80f5dc",
+  "tamanho": 2680647,
   "notas": [
-    "Produtos: nova aba Vídeos de anúncio — produto, quem aparece e estilo viram um kit pronto (gancho, fala, texto da imagem e do vídeo, legenda) com passo a passo até postar",
-    "Vídeo do dia em 1 clique, lote da semana com teto de gasto e piloto automático que deixa o vídeo esperando a sua aprovação",
-    "Cada loja do seu jeito: Shopee, Mercado Livre, Amazon (link com a sua tag), TikTok Shop e venda direta, com o aviso de publicidade e os rótulos que cada rede pede"
+    "Produtos do dia: logo na entrada de Produtos aparecem 10 sugestões que trocam todo dia, cada uma com o botão Publicar da loja dela (Mercado Livre, Shopee, Amazon, TikTok Shop)",
+    "Um clique faz o roteiro, o vídeo com a pessoa (o custo aparece no botão) e posta nas contas marcadas",
+    "Nova aba Contas e postagem: chave do Higgsfield e as contas das redes, cada uma com o seu login, com Postar sozinho"
   ],
-  "substitui": "1.0.52",
+  "substitui": "1.0.54",
   "anteriores": [
+    {
+      "versao": "1.0.53",
+      "arquivo": "jev-1.0.53.html",
+      "sha256": "3c87b8b21d83d68ab374f77c786b77399e6b135cf8ec453e8e39a2637374f476",
+      "data": "2026-12-04"
+    },
     {
       "versao": "1.0.52",
       "arquivo": "jev-1.0.52.html",
@@ -41,12 +47,6 @@
       "arquivo": "jev-1.0.48.html",
       "sha256": "2d7a528dce6494cb6fa38b2ad5efc5fa7c28980af3e97269ad4d9d4d711bc988",
       "data": "2026-11-30"
-    },
-    {
-      "versao": "1.0.47",
-      "arquivo": "jev-1.0.47.html",
-      "sha256": "6e49e37ef584a0e863f3e4453c6eaff6bb084648ad826f0a8c9b3ad2f7029f8a",
-      "data": "2026-11-23"
     }
   ]
 }
