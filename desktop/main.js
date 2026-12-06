@@ -613,6 +613,22 @@ ipcMain.handle('pub-publicar', async (_e, dados) => {
   catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
 });
 
+/* contas: cada conta da rede tem a sua sessão; entrar uma vez e pronto */
+ipcMain.handle('pub-entrar', async (_e, dados) => {
+  if (!publicador || !publicador.entrar) return { ok: false, motivo: 'o publicador não veio neste pacote' };
+  try { return await publicador.entrar(dados || {}); }
+  catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
+});
+ipcMain.handle('pub-conta-estado', async (_e, dados) => {
+  if (!publicador || !publicador.estadoConta) return { ok: false, logado: null };
+  try { return await publicador.estadoConta(dados || {}); }
+  catch (e) { return { ok: false, logado: null, motivo: String((e && e.message) || e) }; }
+});
+ipcMain.handle('pub-conta-sair', async (_e, dados) => {
+  if (!publicador || !publicador.sairConta) return false;
+  try { return await publicador.sairConta(dados || {}); } catch (e) { return false; }
+});
+
 ipcMain.handle('pub-esquecer-logins', async () => {
   if (!publicador) return false;
   try { return await publicador.esquecerLogins(); } catch (e) { return false; }

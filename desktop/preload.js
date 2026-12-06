@@ -54,6 +54,9 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   pubEscolherVideo: ()      => ipcRenderer.invoke('pub-escolher-video'),
   pubPublicar:      dados   => ipcRenderer.invoke('pub-publicar', dados),
   pubEsquecerLogins:()      => ipcRenderer.invoke('pub-esquecer-logins'),
+  pubEntrar:        dados   => ipcRenderer.invoke('pub-entrar', dados),
+  pubContaEstado:   dados   => ipcRenderer.invoke('pub-conta-estado', dados),
+  pubContaSair:     dados   => ipcRenderer.invoke('pub-conta-sair', dados),
 
   /* ---- estúdio: o vídeo é montado aqui dentro, no seu computador ---- */
   estDisponivel:  ()               => ipcRenderer.invoke('est-disponivel'),

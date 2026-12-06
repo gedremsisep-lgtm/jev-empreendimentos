@@ -13,14 +13,48 @@
      4. mostra uma faixa por cima dizendo o que conseguiu e o que não
         conseguiu, e PARA. Nunca clica em publicar.
 
-   O passo 4 é o mais importante. Publicar é decisão sua: o programa
-   deixa tudo pronto e sai da frente.
+   O passo 4 é o padrão. Publicar sozinho só acontece quando você liga
+   "Postar sozinho" numa conta (aba Contas e postagem): aí, depois de
+   anexar e escrever, o JeV clica nos botões da própria rede até publicar,
+   e conta o que conseguiu.
+
+   Cada conta tem a sua própria sessão (o seu próprio "navegador"), então
+   dá para ter duas contas do TikTok, três do Instagram, e assim por diante,
+   cada uma logada uma vez só.
    ========================================================================= */
 const { BrowserWindow, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
 const PARTICAO = 'persist:jev-publicacao';
+
+/* Navegador "de verdade" aos olhos dos sites: o Google, por exemplo, recusa
+   o login quando percebe que é um programa embutido. */
+const UA_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/' + (process.versions.chrome || '130.0.0.0') + ' Safari/537.36';
+
+function particao(conta) {
+  const c = String(conta || '').replace(/[^\w-]/g, '').slice(0, 60);
+  return c ? 'persist:jev-conta-' + c : PARTICAO;
+}
+function sessao(conta) {
+  const s = session.fromPartition(particao(conta));
+  if (!s.__jevUA) { try { s.setUserAgent(UA_CHROME); } catch (e) {} s.__jevUA = true; }
+  return s;
+}
+
+/* onde entrar em cada rede e qual biscoito prova que a conta está logada */
+const LOGIN = {
+  tt:   { url:'https://www.tiktok.com/login', dom:'tiktok.com', ck:['sessionid'] },
+  yt:   { url:'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fstudio.youtube.com',
+          dom:'youtube.com', ck:['SID','__Secure-3PSID','SAPISID'] },
+  ig:   { url:'https://www.instagram.com/accounts/login/', dom:'instagram.com', ck:['sessionid'] },
+  fb:   { url:'https://www.facebook.com/login', dom:'facebook.com', ck:['c_user'] },
+  x:    { url:'https://x.com/i/flow/login', dom:'x.com', ck:['auth_token'] },
+  kwai: { url:'https://www.kwai.com/creators', dom:'kwai.com', ck:null },
+  pin:  { url:'https://www.pinterest.com/login/', dom:'pinterest.com', ck:['_auth'] }
+};
+LOGIN.yts = LOGIN.yt;
 
 /* Como achar as coisas em cada página. Nada de nome de classe: os sites
    trocam isso toda semana. Só estrutura, que muda muito mais devagar. */
@@ -198,6 +232,151 @@ function faixa(wc, dados) {
 }
 
 /* ------------------------------------------------------------ a chamada */
+function abrirJanela(chave, titulo, conta) {
+  let j = janelas.get(chave);
+  if (j && !j.isDestroyed()) { j.focus(); return j; }
+  const part = particao(conta);
+  sessao(conta);
+  j = new BrowserWindow({
+    width: 1180, height: 860, show: true,
+    title: titulo,
+    autoHideMenuBar: true,
+    webPreferences: { partition: part, contextIsolation: true, nodeIntegration: false, sandbox: false }
+  });
+  j.webContents.setUserAgent(UA_CHROME);
+  janelas.set(chave, j);
+  j.on('closed', () => janelas.delete(chave));
+  /* link que abre em nova janela continua dentro da mesma sessão */
+  j.webContents.setWindowOpenHandler(() => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: { webPreferences: { partition: part } }
+  }));
+  return j;
+}
+
+/* ------------------------------------------------- publicar sozinho */
+/* O roteiro de cliques de cada rede. Procuramos o botão pelo que está
+   escrito nele (em português e em inglês), nunca por nome de classe. */
+const AVANCAR = ['avançar','next','próximo','seguinte','continuar'];
+const ROTEIRO = {
+  tt:  [ { seletor:'[data-e2e="post_video_button"]', rotulos:['postar','post','publicar'], final:true } ],
+  yt:  [ { radio:'VIDEO_MADE_FOR_KIDS_NOT_MFK', opcional:true },
+         { seletor:'#next-button', rotulos:AVANCAR }, { seletor:'#next-button', rotulos:AVANCAR },
+         { seletor:'#next-button', rotulos:AVANCAR },
+         { radio:'PUBLIC', opcional:true },
+         { seletor:'#done-button', rotulos:['publicar','publish','salvar','save'], final:true } ],
+  fb:  [ { rotulos:AVANCAR, opcional:true }, { rotulos:AVANCAR, opcional:true },
+         { rotulos:['publicar','publish','compartilhar','share','postar'], final:true } ],
+  ig:  [ { rotulos:AVANCAR, opcional:true }, { rotulos:AVANCAR, opcional:true },
+         { rotulos:['compartilhar','share'], final:true } ],
+  padrao: [ { rotulos:['publicar','postar','publish','post','compartilhar','share','enviar'], final:true } ]
+};
+ROTEIRO.yts = ROTEIRO.yt;
+
+const ACHAR = `(function(p){
+  function vis(el){ var r = el.getBoundingClientRect(); var s = getComputedStyle(el);
+    return r.width > 6 && r.height > 6 && s.visibility !== 'hidden' && s.display !== 'none'; }
+  function des(el){ return !!(el.disabled || el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('disabled') ||
+    (el.closest && el.closest('[disabled],[aria-disabled=true]'))); }
+  if (document.getElementById('jev-faixa')) document.getElementById('jev-faixa').remove();
+  var el = null;
+  if (p.radio){ var rr = document.querySelector('[name="' + p.radio + '"]'); if (rr && vis(rr)) el = rr; }
+  if (!el && p.seletor){ var l = [].slice.call(document.querySelectorAll(p.seletor)).filter(vis); el = l[l.length-1] || null; }
+  if (!el && p.rotulos){
+    var c = [].slice.call(document.querySelectorAll('button,[role=button],ytcp-button,tp-yt-paper-button')).filter(vis);
+    for (var i = c.length - 1; i >= 0; i--){
+      var t = String(c[i].innerText || '').trim().toLowerCase();
+      var a = String(c[i].getAttribute('aria-label') || '').trim().toLowerCase();
+      if (p.rotulos.indexOf(t) >= 0 || p.rotulos.indexOf(a) >= 0){ el = c[i]; break; }
+    }
+  }
+  if (!el) return null;
+  if (des(el)) return { desativado:true };
+  el.scrollIntoView({ block:'center' });
+  var r = el.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width/2), y: Math.round(r.top + r.height/2) };
+})`;
+
+const SUCESSO = /(v[ií]deo publicado|publicado com sucesso|postado com sucesso|seu v[ií]deo foi (publicado|postado|enviado|compartilhado)|seu reel foi|reel compartilhado|publica[cç][aã]o compartilhada|your (video|post|reel) (has been|was|is) (published|posted|shared|live)|video published|post shared|reel shared)/i;
+
+/* clique "de gente": o site recebe o mesmo evento de um mouse de verdade */
+async function clicarEm(wc, x, y) {
+  wc.sendInputEvent({ type:'mouseMove', x, y });
+  wc.sendInputEvent({ type:'mouseDown', x, y, button:'left', clickCount:1 });
+  await esperar(80);
+  wc.sendInputEvent({ type:'mouseUp', x, y, button:'left', clickCount:1 });
+}
+
+/* A rede só libera o botão de publicar quando o envio termina; por isso o
+   último passo espera bem mais (vídeo grande demora). */
+const ESPERA_ENVIO = Number(process.env.JEV_PUB_ENVIO || 0) || 10 * 60 * 1000;
+
+async function clicarPublicar(wc, pid) {
+  const roteiro = ROTEIRO[pid] || ROTEIRO.padrao;
+  const passos = [];
+  let urlAntes = '';
+  try { urlAntes = wc.getURL(); } catch (e) {}
+  for (const p of roteiro) {
+    const limite = Date.now() + (p.final ? ESPERA_ENVIO : (p.opcional ? Math.min(ESPERA, 15000) : ESPERA));
+    let feito = false;
+    while (Date.now() < limite) {
+      let r = null;
+      try { r = await wc.executeJavaScript('(' + ACHAR + ')(' + JSON.stringify(p) + ')', true); } catch (e) {}
+      if (r && r.x != null) { await clicarEm(wc, r.x, r.y); feito = true; break; }
+      await esperar(1500);
+    }
+    const nome = p.radio ? 'opção ' + p.radio : '"' + (p.rotulos || [p.seletor])[0] + '"';
+    passos.push(nome + (feito ? ' ok' : ' não achei'));
+    if (!feito && !p.opcional) {
+      return { publicou:false, passos, motivo:'não achei o botão ' + nome + ' liberado na página' };
+    }
+    await esperar(p.final ? 500 : 2500);
+  }
+  /* confirma de verdade: a rede tem que dizer que publicou, ou sair da tela de envio */
+  const fim = Date.now() + 120000;
+  while (Date.now() < fim) {
+    let v = null;
+    try {
+      v = await wc.executeJavaScript(`({ t: String(document.body && document.body.innerText || '').slice(0, 30000), u: location.href })`, true);
+    } catch (e) {}
+    if (v) {
+      if (SUCESSO.test(v.t)) return { publicou:true, passos };
+      if (pid === 'tt' && urlAntes && /upload/.test(urlAntes) && !/upload/.test(v.u)) return { publicou:true, passos };
+    }
+    await esperar(2000);
+  }
+  return { publicou:false, talvez:true, passos, motivo:'cliquei em publicar, mas a rede não mostrou a confirmação — confira na conta' };
+}
+
+/* ---------------------------------------------------------- as contas */
+async function entrar(dados) {
+  dados = dados || {};
+  const L = LOGIN[dados.plataforma];
+  const cfg = PLATAFORMAS[dados.plataforma];
+  if (!L || !cfg) return { ok:false, motivo:'rede desconhecida: ' + dados.plataforma };
+  const j = abrirJanela(dados.plataforma + '|' + (dados.conta || '') + '|login',
+    'JeV — entrar no ' + cfg.nome + (dados.contaNome ? ' · ' + dados.contaNome : ''), dados.conta);
+  await j.loadURL(L.url).catch(() => {});
+  return { ok:true };
+}
+
+async function estadoConta(dados) {
+  dados = dados || {};
+  const L = LOGIN[dados.plataforma];
+  if (!L || !L.ck) return { ok:true, logado:null };
+  try {
+    const cs = await sessao(dados.conta).cookies.get({});
+    const logado = cs.some(c => String(c.domain || '').replace(/^\./, '').endsWith(L.dom) &&
+      L.ck.indexOf(c.name) >= 0 && c.value && c.value !== '0' &&
+      (!c.expirationDate || c.expirationDate * 1000 > Date.now()));
+    return { ok:true, logado };
+  } catch (e) { return { ok:false, logado:null, motivo:e.message }; }
+}
+
+async function sairConta(dados) {
+  try { await sessao((dados || {}).conta).clearStorageData(); return true; } catch (e) { return false; }
+}
+
 async function publicar(dados) {
   dados = dados || {};
   const cfg = PLATAFORMAS[dados.plataforma];
@@ -205,29 +384,10 @@ async function publicar(dados) {
 
   const texto = (dados.titulo ? dados.titulo + '\n\n' : '') + (dados.legenda || '');
 
-  /* uma janela por plataforma: reabrir não empilha janela em cima de janela */
-  let j = janelas.get(dados.plataforma);
-  if (j && !j.isDestroyed()) { j.focus(); }
-  else {
-    j = new BrowserWindow({
-      width: 1180, height: 860, show: true,
-      title: 'JeV — publicar no ' + cfg.nome,
-      autoHideMenuBar: true,
-      webPreferences: {
-        partition: PARTICAO,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false
-      }
-    });
-    janelas.set(dados.plataforma, j);
-    j.on('closed', () => janelas.delete(dados.plataforma));
-    /* link que abre em nova janela continua dentro da mesma sessão */
-    j.webContents.setWindowOpenHandler(({ url }) => ({
-      action: 'allow',
-      overrideBrowserWindowOptions: { webPreferences: { partition: PARTICAO } }
-    }));
-  }
+  /* uma janela por conta: reabrir não empilha janela em cima de janela */
+  const chave = dados.plataforma + '|' + (dados.conta || '');
+  const j = abrirJanela(chave, 'JeV — publicar no ' + cfg.nome +
+    (dados.contaNome ? ' · ' + dados.contaNome : ''), dados.conta);
 
   const wc = j.webContents;
   await j.loadURL(dados.url || cfg.url).catch(() => {});
@@ -253,10 +413,27 @@ async function publicar(dados) {
   ).catch(() => {});
 
   const tudo = resultado.anexou && resultado.escreveu;
+
+  if (dados.autoPublicar && tudo) {
+    await faixa(wc, { tudo:true, recado:'Vídeo anexado e legenda escrita. Publicando sozinho nesta conta — não feche esta janela.' });
+    const pub = await clicarPublicar(wc, dados.plataforma);
+    resultado.publicou = !!pub.publicou;
+    resultado.talvez = !!pub.talvez;
+    resultado.passos = pub.passos;
+    if (!pub.publicou) resultado.avisos.push(pub.motivo);
+    await faixa(wc, {
+      tudo: pub.publicou,
+      recado: pub.publicou ? 'Publicado pelo JeV. Esta janela fecha sozinha em alguns segundos.'
+                           : 'Não terminei sozinho: ' + pub.motivo + '. Confira e publique você mesmo.'
+    });
+    if (pub.publicou) setTimeout(() => { try { if (!j.isDestroyed()) j.close(); } catch (e) {} }, 12000);
+    return Object.assign({ ok:true }, resultado);
+  }
+
   await faixa(wc, {
     tudo,
     recado: tudo
-      ? 'Vídeo anexado e legenda escrita. Confira e clique em publicar — o JeV não publica por você.'
+      ? 'Vídeo anexado e legenda escrita. Confira e clique em publicar.'
       : 'Abri a página logada. ' + resultado.avisos.join(' · ') +
         '. Confira, ajuste o que faltar e publique você mesmo.'
   });
@@ -276,4 +453,4 @@ function fecharTudo() {
   janelas.clear();
 }
 
-module.exports = { publicar, esquecerLogins, fecharTudo, PLATAFORMAS };
+module.exports = { publicar, esquecerLogins, fecharTudo, entrar, estadoConta, sairConta, PLATAFORMAS, ROTEIRO, LOGIN };
