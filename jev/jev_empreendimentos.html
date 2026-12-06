@@ -909,7 +909,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.58';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.59';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 10;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D
 const STORES = [
@@ -29705,12 +29705,13 @@ async function vaGarantirFoto(k){
   const d = (typeof APP === 'function') ? APP() : null;
   const url = k.linkLoja || k.link;
   if (!d || !d.estMidiaBaixar || (!url && !k.capa)) return '';
-  VA.hg.passo = 'baixando a foto do anúncio'; if (document.getElementById('va-corpo')) vaRender();
+  if (VA.hg) VA.hg.passo = 'baixando a foto do anúncio'; if (document.getElementById('va-corpo')) vaRender();
   let r;
   try { r = await d.estMidiaBaixar({ chave:'va-' + k.prodKey + '-' + k.prodNome, nome:k.prodNome, urls: url ? [url] : [], imagens: k.capa ? [k.capa] : [] }); }
   catch (e) { r = null; }
-  const f = r && (r.arquivos || []).map(a => a.caminho).find(c => /\.(jpe?g|png|webp)$/i.test(c));
-  if (f){ k.fotoPath = f; await vaSalvar(); }
+  const todas = r ? (r.arquivos || []).map(a => a.caminho).filter(c => /\.(jpe?g|png|webp)$/i.test(c)) : [];
+  const f = todas[0];
+  if (f){ k.fotoPath = f; k.fotos = todas.slice(0, 5); await vaSalvar(); }
   return f || '';
 }
 
@@ -30757,25 +30758,36 @@ async function vaProduzirGratis(k, key){
     let i = null; try { i = await d.estInstalar(); } catch (x) { i = { ok:false, motivo:String(x && x.message || x) }; }
     if (!i || !i.ok) return falhou((i && i.motivo) || 'não consegui instalar as ferramentas');
   }
-  passo('pegando a foto do produto');
-  const foto = await vaGarantirFoto(k);
-  if (!foto) return falhou('não achei a foto deste produto na loja');
+  passo('pegando as fotos do produto');
+  let foto = '';
+  try { foto = await vaGarantirFoto(k); } catch (x) {}
+  let fotos = (k.fotos && k.fotos.length ? k.fotos : (foto ? [foto] : [])).slice(0, 5);
+  /* sem anúncio (ou com poucas fotos): busca o nome do produto na internet */
+  if (fotos.length < 5 && d.vaBuscarFotos){
+    passo(fotos.length ? 'buscando mais fotos do produto na internet' : 'sem anúncio: buscando fotos do produto na internet');
+    let b = null; try { b = await d.vaBuscarFotos({ nome:k.prodNome, n:5 - fotos.length }); } catch (x) {}
+    if (b && b.ok) fotos = fotos.concat(b.arquivos || []).slice(0, 5);
+    k.fotosDaInternet = !!(b && b.ok && (b.arquivos || []).length);
+  }
+  if (!fotos.length) return falhou('não achei foto deste produto nem na internet');
+  foto = fotos[0]; k.fotoPath = foto; k.fotos = fotos;
   passo('criando o cenário e as imagens do anúncio');
   let im = null;
-  try { im = await d.vaImagens({ id:k.id, foto, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
+  try { im = await d.vaImagens({ id:k.id, foto, fotos, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
                                  loja:vaDestino(k.destino).n, cupom:k.cupom || '' }); } catch (x) {}
   if (im && im.ok){ k.imagens = im.arquivos; k.pastaImagens = im.pasta; }
   passo('montando o vídeo com voz e legenda');
   const story = (k.imagens || []).find(a => a.peca === 'story_9x16');
   let r = null;
-  try { r = await d.estCriar({ roteiro:vaRoteiroGratis(k), arquivos:[story && story.caminho, foto].filter(Boolean),
+  try { r = await d.estCriar({ roteiro:vaRoteiroGratis(k), arquivos:[story && story.caminho].concat(fotos).filter(Boolean),
                                fotos:[], videos:[], ia:false }); }
   catch (x) { r = { ok:false, motivo:String(x && x.message || x) }; }
   if (!r || !r.ok) return falhou((r && r.motivo) || 'a montagem não terminou');
   const v = r.arquivos.find(a => a.formato === '9:16') || r.arquivos[0];
   k.videoPath = v.caminho; k.videos = r.arquivos; k.passo = 4; k.videoIA = false; k.gratis = true;
   await vaSalvar();
-  st.recado = 'vídeo e ' + (k.imagens || []).length + ' imagens prontos, sem gastar crédito';
+  const nCarr = (k.imagens || []).filter(a => /^carrossel_/.test(a.peca)).length;
+  st.recado = 'vídeo' + (nCarr ? ', carrossel de ' + nCarr + ' fotos' : '') + ' e ' + ((k.imagens || []).length - nCarr) + ' imagens prontos, sem gastar crédito' + (k.fotosDaInternet ? ' (fotos achadas na internet: confira se é o mesmo produto)' : '');
   toast('Vídeo e imagens prontos: ' + String(k.prodNome).slice(0, 40), 'ag');
   if (!VA_DD._publicando) vaAssistirDoDia(k.id);
   return k;

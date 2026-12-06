@@ -250,5 +250,21 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   t('grátis: sem aviso de chave do Higgsfield na lista', await pg.locator('[data-va-dodia] >> text=falta a chave do Higgsfield').count()===0 && await pg.locator('[data-va-dodia] >> text=de graça').count()>=1);
   await pg.evaluate(()=>{ prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
   t('Contas mostra a escolha Grátis / Higgsfield', await pg.locator('#va-corpo button:has-text("Grátis, no seu computador")').count()===1);
+
+  // sem anúncio: busca as fotos na internet e faz o carrossel de 5 + vídeo
+  const sa = await pg.evaluate(async()=>{
+    closeModal('mk-form'); VA_DD.estado={};
+    const J=window.JeVDesktop; const ch={busca:null,img:null,criar:null};
+    J.estEstado=async()=>({pronto:true});
+    J.estMidiaBaixar=async()=>({ok:false,arquivos:[],motivo:'este produto não tem o endereço do anúncio guardado'});
+    J.vaBuscarFotos=async(d)=>{ ch.busca=d; return {ok:true,arquivos:[1,2,3,4,5].map(i=>'C:\\JeV\\busca\\foto-0'+i+'.jpg')}; };
+    J.vaImagens=async(d)=>{ ch.img=d; return {ok:true,pasta:'C:\\JeV\\anuncios\\y',arquivos:['feed_1x1','story_9x16','carrossel_1','carrossel_2','carrossel_3','carrossel_4','carrossel_5'].map(p=>({caminho:'C:\\JeV\\anuncios\\y\\'+p+'.jpg',peca:p,uso:p}))}; };
+    J.estCriar=async(d)=>{ ch.criar=d; return {ok:true,arquivos:[{caminho:'C:\\JeV\\w-vertical.mp4',formato:'9:16'}]}; };
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key);
+    return { busca: ch.busca && ch.busca.n, fotosImg: ch.img && (ch.img.fotos||[]).length, cenas: ch.criar && ch.criar.arquivos.length,
+             video: k && k.videoPath, recado: VA_DD.estado[alvo.key].recado };
+  });
+  t('sem anúncio: busca 5 fotos na internet, faz carrossel e vídeo', sa.busca===5 && sa.fotosImg===5 && sa.cenas===6 && sa.video==='C:\\JeV\\w-vertical.mp4' && /carrossel de 5/.test(sa.recado) && /internet/.test(sa.recado), JSON.stringify(sa));
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
