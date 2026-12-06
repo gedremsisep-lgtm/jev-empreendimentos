@@ -68,7 +68,7 @@ async function prodRender(un){
   </div><div id="prd-body-${un}"></div>`;
   root.innerHTML = h;
 
-  if(tab==='cat') await prodTabCatalogo(un,prods,vendas);
+  if(tab==='cat'){ await prodTabCatalogo(un,prods,vendas); if(!ehInfo(un) && typeof vaDoDiaNoTopo==='function') await vaDoDiaNoTopo(un); }
   if(tab==='ven') await prodTabVendas(un,prods,vendas);
   if(tab==='ana') await prodTabAnalise(un,prods,vendas);
   if(tab==='afil' && !ehInfo(un)) await prodTabAfiliados(un);
