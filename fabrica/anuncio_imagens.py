@@ -18,6 +18,8 @@ Peças:
   pinterest_2x3.jpg   Pinterest                            1000x1500
   amazon_branco.jpg   foto principal da Amazon/ML/Shopee   2000x2000
                       (fundo branco puro e SEM texto — é a regra das lojas)
+  carrossel_1..5.jpg  carrossel do Instagram/Facebook      1080x1350
+                      (capa com nome e preço, fotos no meio, fecho com o preço)
 
 Uso:
     python anuncio_imagens.py --dados pedido.json
@@ -100,6 +102,8 @@ def peca(ff, W, H, foto, fundo, textos, destino, tmp):
         caixa_w, caixa_h, y_prod = int(W * 0.80), int(H * 0.42), int(H * 0.20)
     elif retrato:         # quadrado
         caixa_w, caixa_h, y_prod = int(W * 0.70), int(H * 0.42), int(H * 0.19)
+    if retrato and not nome_l and not preco:   # tela do meio do carrossel: só a foto, grande
+        caixa_w, caixa_h, y_prod = int(W * 0.90), int(H * 0.74), int(H * 0.07)
     if not retrato:
         caixa_w, caixa_h = int(W * 0.40), int(H * 0.80)
         y_prod = int(H * 0.10)
@@ -249,6 +253,29 @@ def main():
             feitos.append({'caminho': destino, 'peca': nome, 'uso': uso, 'largura': W, 'altura': H})
         except Exception as e:
             diz('   %s não saiu: %s' % (nome, str(e)[-200:]))
+    # carrossel: 5 telas. Se vierem menos de 5 fotos, as que vieram se repetem.
+    fotos = [f for f in (d.get('fotos') or []) if f and os.path.isfile(f)]
+    if foto not in fotos:
+        fotos.insert(0, foto)
+    if len(fotos) >= 2:
+        telas = [fotos[i % len(fotos)] for i in range(5)]
+        for i, f in enumerate(telas):
+            n = i + 1
+            if n == 1:
+                txt = (quebrar(d.get('nome'), 22, 2), preco, de, 'Arraste para o lado  >>')
+            elif n == 5:
+                txt = (['Gostou? Garanta o seu'], preco, '', rodape)
+            else:
+                txt = ([], '', '', '%d / 5' % n)
+            destino = os.path.join(saida, 'carrossel_%d.jpg' % n)
+            diz('PROGRESSO %d fazendo o carrossel (%d de 5)' % (80 + n * 3, n))
+            try:
+                peca(ff, 1080, 1350, f, fundo if n in (1, 5) else '', txt, destino, tmp)
+                feitos.append({'caminho': destino, 'peca': 'carrossel_%d' % n,
+                               'uso': 'Carrossel %d de 5 (Instagram e Facebook)' % n,
+                               'largura': 1080, 'altura': 1350})
+            except Exception as e:
+                diz('   carrossel_%d não saiu: %s' % (n, str(e)[-200:]))
     try:
         destino = os.path.join(saida, 'amazon_branco.jpg')
         amazon(ff, foto, destino, tmp)
