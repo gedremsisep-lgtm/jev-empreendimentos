@@ -22,7 +22,8 @@
    dá para ter duas contas do TikTok, três do Instagram, e assim por diante,
    cada uma logada uma vez só.
    ========================================================================= */
-const { BrowserWindow, session, shell } = require('electron');
+const { BrowserWindow, session, shell, app } = require('electron');
+const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -348,12 +349,172 @@ async function clicarPublicar(wc, pid) {
   return { publicou:false, talvez:true, passos, motivo:'cliquei em publicar, mas a rede não mostrou a confirmação — confira na conta' };
 }
 
+/* ------------------------------------------------ o Chrome de verdade
+   O Google recusa login em janela embutida ("este navegador pode não ser
+   seguro"), e o TikTok esconde o "Continuar com o Google" nela. Por isso,
+   quando o Chrome (ou o Edge) está instalado, cada conta ganha um PERFIL
+   próprio do Chrome, numa pasta do JeV:
+     - para ENTRAR, o JeV abre esse perfil como um Chrome comum, sem
+       nenhum controle ligado. Você entra como sempre, até pelo Google;
+     - para POSTAR, o JeV abre o mesmo perfil já logado, com o canal de
+       controle por "cano" (--remote-debugging-pipe), anexa o vídeo,
+       escreve a legenda e clica em publicar.
+   O perfil é separado do seu Chrome do dia a dia: nada do seu navegador
+   pessoal é lido nem mexido. */
+function acharChrome() {
+  if (acharChrome._c !== undefined) return acharChrome._c;
+  const env = process.env;
+  const cand = [
+    path.join(env['PROGRAMFILES'] || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(env['LOCALAPPDATA'] || '', 'Google\\Chrome\\Application\\chrome.exe'),
+    path.join(env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    path.join(env['PROGRAMFILES'] || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'
+  ];
+  if (env.JEV_CHROME) cand.unshift(env.JEV_CHROME);
+  acharChrome._c = cand.find(c => { try { return c && fs.existsSync(c); } catch (e) { return false; } }) || null;
+  return acharChrome._c;
+}
+function perfilDir(conta) {
+  const c = String(conta || '').replace(/[^\w-]/g, '').slice(0, 60) || 'padrao';
+  const base = process.env.JEV_PERFIS || path.join(app ? app.getPath('userData') : require('os').tmpdir(), 'perfis-redes');
+  return path.join(base, c);
+}
+
+/* fala com o Chrome pelo "cano" 3/4: mensagens JSON separadas por \0 */
+function abrirChromeControlado(conta, extras) {
+  return new Promise((resolve, reject) => {
+    const args = ['--user-data-dir=' + perfilDir(conta), '--remote-debugging-pipe', '--no-first-run',
+                  '--no-default-browser-check'].concat(extras || [])
+                  .concat(process.env.JEV_CHROME_ARGS ? process.env.JEV_CHROME_ARGS.split(' ') : []);
+    let pr;
+    try { pr = spawn(acharChrome(), args, { stdio:['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }); }
+    catch (e) { return reject(e); }
+    const escrever = pr.stdio[3], ler = pr.stdio[4];
+    let id = 0, buf = '', vivo = true;
+    const espera = new Map();
+    const ouvintes = [];
+    ler.on('data', d => {
+      buf += d.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\0')) >= 0) {
+        const msg = buf.slice(0, i); buf = buf.slice(i + 1);
+        let m; try { m = JSON.parse(msg); } catch (e) { continue; }
+        if (m.id && espera.has(m.id)) {
+          const w = espera.get(m.id); espera.delete(m.id);
+          if (m.error) w.rej(new Error(m.error.message || 'erro do Chrome')); else w.res(m.result || {});
+        } else if (m.method) ouvintes.forEach(f => { try { f(m); } catch (e) {} });
+      }
+    });
+    const morreu = () => { if (!vivo) return; vivo = false;
+      espera.forEach(w => w.rej(new Error('o Chrome desta conta fechou (ou já estava aberto em outra janela)'))); espera.clear(); };
+    ler.on('error', () => {}); escrever.on('error', () => {});
+    ler.on('close', morreu); pr.on('exit', morreu); pr.on('error', e => { morreu(); reject(e); });
+    const cdp = {
+      pr, get vivo() { return vivo; },
+      send(method, params, sessionId) {
+        if (!vivo) return Promise.reject(new Error('o Chrome desta conta não está aberto'));
+        return new Promise((res, rej) => {
+          const n = ++id; espera.set(n, { res, rej });
+          const m = { id:n, method, params: params || {} }; if (sessionId) m.sessionId = sessionId;
+          try { escrever.write(JSON.stringify(m) + '\0'); } catch (e) { espera.delete(n); rej(e); }
+        });
+      },
+      on(f) { ouvintes.push(f); },
+      fechar() { try { cdp.send('Browser.close').catch(()=>{}); } catch (e) {} setTimeout(() => { try { pr.kill(); } catch (e) {} }, 3000); }
+    };
+    /* primeira conversa: se o perfil já estiver aberto noutra janela, o
+       Chrome novo entrega o pedido para ela e sai — aí o cano fecha */
+    cdp.send('Browser.getVersion').then(() => resolve(cdp))
+      .catch(e => reject(new Error('o Chrome desta conta já está aberto — feche a janela dele e tente de novo')));
+    setTimeout(() => { if (vivo && !id) {} }, 0);
+  });
+}
+
+/* a página aberta vira um "webContents" de mentira, para reaproveitar
+   anexar, escrever e clicar exatamente como na janela do JeV */
+function comoWebContents(cdp, sid) {
+  const tipo = { mouseMove:'mouseMoved', mouseDown:'mousePressed', mouseUp:'mouseReleased' };
+  const wc = {
+    _url: '',
+    async executeJavaScript(expr) {
+      const r = await cdp.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sid);
+      if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text || 'erro na página');
+      return r.result ? r.result.value : undefined;
+    },
+    debugger: { isAttached: () => true, attach() {}, detach() {}, sendCommand: (m, p) => cdp.send(m, p, sid) },
+    sendInputEvent(e) {
+      cdp.send('Input.dispatchMouseEvent', { type: tipo[e.type] || 'mouseMoved', x: e.x, y: e.y,
+        button: e.type === 'mouseMove' ? 'none' : 'left', clickCount: e.type === 'mouseMove' ? 0 : (e.clickCount || 1) }, sid).catch(() => {});
+    },
+    getURL() { return wc._url; }
+  };
+  return wc;
+}
+
+async function abrirPaginaChrome(cdp, url) {
+  const alvos = await cdp.send('Target.getTargets');
+  let t = (alvos.targetInfos || []).find(x => x.type === 'page');
+  let targetId = t ? t.targetId : (await cdp.send('Target.createTarget', { url:'about:blank' })).targetId;
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten:true });
+  await cdp.send('Page.enable', {}, sessionId).catch(() => {});
+  await cdp.send('Page.bringToFront', {}, sessionId).catch(() => {});
+  await cdp.send('Page.navigate', { url }, sessionId);
+  const wc = comoWebContents(cdp, sessionId);
+  wc._url = url;
+  const fim = Date.now() + 60000;
+  while (Date.now() < fim) {
+    try { if (await wc.executeJavaScript('document.readyState') === 'complete') break; } catch (e) {}
+    await esperar(800);
+  }
+  return wc;
+}
+
+async function publicarChrome(dados, cfg, texto) {
+  let cdp;
+  try { cdp = await abrirChromeControlado(dados.conta, ['--window-size=1200,900']); }
+  catch (e) { return { ok:false, motivo: e.message }; }
+  try {
+    const wc = await abrirPaginaChrome(cdp, dados.url || cfg.url);
+    return await fluxo(wc, dados, cfg, texto, () => cdp.fechar(), null);
+  } catch (e) {
+    return { ok:false, motivo: 'o Chrome desta conta parou: ' + e.message };
+  }
+}
+
+/* logado? abre o perfil escondido, lê os biscoitos e fecha */
+async function estadoChrome(dados, L) {
+  let cdp;
+  try { cdp = await abrirChromeControlado(dados.conta, ['--headless=new', 'about:blank']); }
+  catch (e) { return { ok:true, logado:null, aberto:true, motivo:e.message }; }
+  try {
+    const r = await cdp.send('Storage.getCookies', {});
+    const cs = r.cookies || [];
+    const logado = cs.some(c => String(c.domain || '').replace(/^\./, '').endsWith(L.dom) &&
+      L.ck.indexOf(c.name) >= 0 && c.value && c.value !== '0' && (!c.expires || c.expires < 0 || c.expires * 1000 > Date.now()));
+    return { ok:true, logado, chrome:true };
+  } catch (e) { return { ok:true, logado:null, motivo:e.message }; }
+  finally { cdp.fechar(); }
+}
+
 /* ---------------------------------------------------------- as contas */
 async function entrar(dados) {
   dados = dados || {};
   const L = LOGIN[dados.plataforma];
   const cfg = PLATAFORMAS[dados.plataforma];
   if (!L || !cfg) return { ok:false, motivo:'rede desconhecida: ' + dados.plataforma };
+  if (dados.conta && acharChrome()) {
+    /* Chrome comum, sem nenhum controle ligado: para o Google e o TikTok
+       é um navegador normal, então "Continuar com o Google" funciona. */
+    try {
+      const pr = spawn(acharChrome(), ['--user-data-dir=' + perfilDir(dados.conta), '--no-first-run',
+        '--no-default-browser-check', '--new-window'].concat(process.env.JEV_CHROME_ARGS ? process.env.JEV_CHROME_ARGS.split(' ') : []).concat([L.url]),
+        { detached:true, stdio:'ignore' });
+      pr.unref();
+      return { ok:true, chrome:true };
+    } catch (e) { /* sem Chrome que abra: cai na janela do JeV */ }
+  }
   const j = abrirJanela(dados.plataforma + '|' + (dados.conta || '') + '|login',
     'JeV — entrar no ' + cfg.nome + (dados.contaNome ? ' · ' + dados.contaNome : ''), dados.conta);
   await j.loadURL(L.url).catch(() => {});
@@ -364,6 +525,7 @@ async function estadoConta(dados) {
   dados = dados || {};
   const L = LOGIN[dados.plataforma];
   if (!L || !L.ck) return { ok:true, logado:null };
+  if (dados.conta && acharChrome() && fs.existsSync(perfilDir(dados.conta))) return estadoChrome(dados, L);
   try {
     const cs = await sessao(dados.conta).cookies.get({});
     const logado = cs.some(c => String(c.domain || '').replace(/^\./, '').endsWith(L.dom) &&
@@ -374,7 +536,9 @@ async function estadoConta(dados) {
 }
 
 async function sairConta(dados) {
-  try { await sessao((dados || {}).conta).clearStorageData(); return true; } catch (e) { return false; }
+  const c = (dados || {}).conta;
+  if (c) { try { fs.rmSync(perfilDir(c), { recursive:true, force:true }); } catch (e) {} }
+  try { await sessao(c).clearStorageData(); return true; } catch (e) { return false; }
 }
 
 async function publicar(dados) {
@@ -383,6 +547,7 @@ async function publicar(dados) {
   if (!cfg) return { ok:false, motivo:'plataforma desconhecida: ' + dados.plataforma };
 
   const texto = (dados.titulo ? dados.titulo + '\n\n' : '') + (dados.legenda || '');
+  if (dados.conta && acharChrome()) return publicarChrome(dados, cfg, texto);
 
   /* uma janela por conta: reabrir não empilha janela em cima de janela */
   const chave = dados.plataforma + '|' + (dados.conta || '');
@@ -391,10 +556,15 @@ async function publicar(dados) {
 
   const wc = j.webContents;
   await j.loadURL(dados.url || cfg.url).catch(() => {});
+  return fluxo(wc, dados, cfg, texto, () => { try { if (!j.isDestroyed()) j.close(); } catch (e) {} }, j.id);
+}
 
+/* O caminho de sempre, igual na janela do JeV e no Chrome de verdade:
+   anexar, escrever, e (se a conta pede) publicar sozinho. */
+async function fluxo(wc, dados, cfg, texto, fechar, janelaId) {
   /* deixa o texto na área de transferência de qualquer jeito: se o preenchimento
      automático falhar, um Ctrl+V resolve sem você voltar ao sistema */
-  const resultado = { plataforma: dados.plataforma, nome: cfg.nome, janelaId: j.id,
+  const resultado = { plataforma: dados.plataforma, nome: cfg.nome, janelaId: janelaId || null,
                       anexou:false, escreveu:false, avisos:[] };
 
   const arq = await anexarArquivo(wc, dados.video);
@@ -426,7 +596,7 @@ async function publicar(dados) {
       recado: pub.publicou ? 'Publicado pelo JeV. Esta janela fecha sozinha em alguns segundos.'
                            : 'Não terminei sozinho: ' + pub.motivo + '. Confira e publique você mesmo.'
     });
-    if (pub.publicou) setTimeout(() => { try { if (!j.isDestroyed()) j.close(); } catch (e) {} }, 12000);
+    if (pub.publicou) setTimeout(fechar, 12000);
     return Object.assign({ ok:true }, resultado);
   }
 
@@ -453,4 +623,5 @@ function fecharTudo() {
   janelas.clear();
 }
 
-module.exports = { publicar, esquecerLogins, fecharTudo, entrar, estadoConta, sairConta, PLATAFORMAS, ROTEIRO, LOGIN };
+module.exports = { publicar, esquecerLogins, fecharTudo, entrar, estadoConta, sairConta, PLATAFORMAS, ROTEIRO, LOGIN,
+  acharChrome, perfilDir, abrirChromeControlado, abrirPaginaChrome, comoWebContents, clicarPublicar, fluxo };
