@@ -1,17 +1,24 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.56",
-  "arquivo": "jev-1.0.56.html",
+  "versao": "1.0.57",
+  "arquivo": "jev-1.0.57.html",
   "data": "2026-12-06",
-  "sha256": "ed6ad12bafa75540504d70641b340ff7d55228418b22c6d74e0a05d3d3cb9e50",
-  "tamanho": 2753746,
+  "sha256": "7e7e5b0005fc0f0f2be5ec00090ae3094a96070fbf055a8ae463b3473e3cc29e",
+  "tamanho": 2766414,
   "notas": [
-    "Nova aba Lojas de afiliado em Vídeos de anúncio: Cadastrar e código de Shopee, Mercado Livre, Amazon, Magalu, AliExpress, TikTok Shop, Shein e Temu",
-    "Magalu, AliExpress, Shein e Temu como destinos do vídeo",
-    "Kwai marcado como só pelo celular (não tem postagem pelo computador)"
+    "Produtos do dia: botões Produzir e Publicar, sem passo a passo; Produzir faz o vídeo sozinho e abre para assistir",
+    "Contas e postagem: Detalhes de cada conta (postados, falhas, últimos vídeos)",
+    "Grupos de ofertas: anúncio pronto no formato dos grupos, com cupom, e botão Postar no WhatsApp",
+    "Erro da chave do Higgsfield explicado em uma frase; produtos com o seu link aparecem primeiro"
   ],
-  "substitui": "1.0.55",
+  "substitui": "1.0.56",
   "anteriores": [
+    {
+      "versao": "1.0.56",
+      "arquivo": "jev-1.0.56.html",
+      "sha256": "ed6ad12bafa75540504d70641b340ff7d55228418b22c6d74e0a05d3d3cb9e50",
+      "data": "2026-12-06"
+    },
     {
       "versao": "1.0.55",
       "arquivo": "jev-1.0.55.html",
@@ -40,12 +47,6 @@
       "versao": "1.0.51",
       "arquivo": "jev-1.0.51.html",
       "sha256": "db04dac9b50dce4b907966ad57af248dcc2fa63b233d666e029bafcc3242f8a0",
-      "data": "2026-11-30"
-    },
-    {
-      "versao": "1.0.50",
-      "arquivo": "jev-1.0.50.html",
-      "sha256": "82af9bb4273bdaa68b994e9191812631d8d465dc75b871820e48906e95259a5e",
       "data": "2026-11-30"
     }
   ]
