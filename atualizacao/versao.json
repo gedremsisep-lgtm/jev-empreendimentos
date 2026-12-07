@@ -1,16 +1,22 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.63",
-  "arquivo": "jev-1.0.63.html",
+  "versao": "1.0.64",
+  "arquivo": "jev-1.0.64.html",
   "data": "2026-12-07",
-  "sha256": "ad0f0a12f8c2211094030fa2ab0cb83c099d97688e5b6564284d0fba2b5f1966",
-  "tamanho": 2825642,
+  "sha256": "ee903e586b0c92c70815acac09c75a204116f07fba33806c659775b0ed102145",
+  "tamanho": 2854788,
   "notas": [
-    "Negócios: a data de pagamento da parcela aceita o ano inteiro ao digitar",
-    "Negócios: cada parcela tem uma observação, que vai junto para o Financeiro"
+    "Novo módulo Despesas pessoais: água, energia, aluguel, mercado, cartão, financiamentos e negociações",
+    "Negócios: parcela sem pagamento vencida ou com observação fica em vermelho \"Em atraso\""
   ],
-  "substitui": "1.0.62",
+  "substitui": "1.0.63",
   "anteriores": [
+    {
+      "versao": "1.0.63",
+      "arquivo": "jev-1.0.63.html",
+      "sha256": "ad0f0a12f8c2211094030fa2ab0cb83c099d97688e5b6564284d0fba2b5f1966",
+      "data": "2026-12-07"
+    },
     {
       "versao": "1.0.62",
       "arquivo": "jev-1.0.62.html",
@@ -39,12 +45,6 @@
       "versao": "1.0.58",
       "arquivo": "jev-1.0.58.html",
       "sha256": "bc0a3bc58749a3a7a03a515e487e66523afa0c09fb0a0e38987d4af2da24eac9",
-      "data": "2026-12-06"
-    },
-    {
-      "versao": "1.0.57",
-      "arquivo": "jev-1.0.57.html",
-      "sha256": "7e7e5b0005fc0f0f2be5ec00090ae3094a96070fbf055a8ae463b3473e3cc29e",
       "data": "2026-12-06"
     }
   ]
