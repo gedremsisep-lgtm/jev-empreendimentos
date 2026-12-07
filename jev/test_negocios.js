@@ -26,7 +26,7 @@ const ok = (t, v) => {
   await page.waitForTimeout(2500);
 
   console.log('\n1) o campo existe e abre');
-  ok('banco na versão 11 com a tabela negocios', await page.evaluate(() => DB_VERSION === 11 && db.objectStoreNames.contains('negocios')));
+  ok('banco na versão 11 ou mais com a tabela negocios', await page.evaluate(() => DB_VERSION >= 11 && db.objectStoreNames.contains('negocios')));
   ok('Gestão e Operação podem entrar; Campo não', await page.evaluate(() => PERMS.g.includes('negocios') && PERMS.o.includes('negocios') && !PERMS.c.includes('negocios')));
   ok('aparece no menu Negócios', await page.evaluate(() => { menuNegocios(document.getElementById('mn-neg')); const t = document.getElementById('dropneg').innerText; fecharDrops(); return t.includes('Registro de Negócios'); }));
   await page.evaluate(() => go('hub')); await page.waitForTimeout(600);
@@ -121,6 +121,10 @@ const ok = (t, v) => {
   ok('no meio da digitação ano 0002 não contou como pago', await page.evaluate(() => negDataOk('0002-06-20') === false));
   await page.fill('#ng-pp1', ''); await page.evaluate(() => { negParcLer(); negParcSelo(1); });
   await page.fill('#ng-po0', 'entrada em dinheiro'); await page.evaluate(() => negParcLer());
+  await page.fill('#ng-po2', 'Sem Pagamento');
+  ok('observação sem pagamento fica vermelha "Em atraso"', await page.evaluate(() => { const e = document.getElementById('ng-ps2'); return e.textContent === 'Em atraso' && e.classList.contains('s-bl'); }));
+  await page.fill('#ng-po2', '');
+  ok('vencida sem pagamento (07/2025) também fica "Em atraso"', await page.evaluate(() => document.getElementById('ng-ps2').textContent === 'Em atraso'));
   await page.screenshot({ path: (process.env.SHOT_DIR || __dirname) + '/negocios-parcelas.png' });
   await page.evaluate(() => negSave(null, 'venda')); await page.waitForTimeout(500);
   const idCelta = await page.evaluate(async () => (await dbGetAll('negocios')).find(n => n.desc === 'Celta 2004').id);
@@ -131,6 +135,7 @@ const ok = (t, v) => {
   ok('Financeiro ganhou 3 lançamentos, 1 pago', await page.evaluate(id => { const l = FIN.filter(x => x.negocioId === id).sort((a, b) => a.parcela - b.parcela);
     return l.length === 3 && l.every(x => x.valor === 4000) && l[0].status === 'Pago' && l[0].dtPag === '2025-05-17' && l[1].status === 'Pendente' && l[2].venc === '2025-07-17' && /parcela 3\/3/.test(l[2].desc) ? true : l; }, idCelta));
   await page.evaluate(() => { NEG_TIPO = 'venda'; NEG_SIT = 'todas'; NEG_BUSCA = 'celta'; negociosRender(); }); await page.waitForTimeout(400);
+  ok('lista mostra o negócio "Em atraso" (2 parcelas vencidas)', await page.evaluate(() => /Em atraso \(2\)/.test(document.querySelector('#negocios-root tbody').innerText)));
   ok('lista mostra "1 de 3 parcelas recebidas"', await page.evaluate(() => document.querySelector('#negocios-root tbody').innerText.includes('1 de 3 parcelas recebidas')));
   await page.evaluate(id => negBaixar(id), idCelta); await page.waitForTimeout(400);
   ok('baixa marca só a parcela 2', await page.evaluate(async id => { const n = await dbGet('negocios', id);
