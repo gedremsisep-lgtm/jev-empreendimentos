@@ -1558,7 +1558,86 @@ async function vaHTMLContas(){
     <div class="al aw" style="margin-top:8px"><i class="ti ti-alert-triangle"></i><div>As redes podem pedir uma confirmação ou mudar a tela de envio. Quando isso acontece, o JeV para, deixa a janela aberta e avisa o que faltou. Ligue a etiqueta de conteúdo feito por IA quando a rede pedir.</div></div>
   </div></div>`;
 
-  return hgCard + contasCard + autoCard;
+  return hgCard + (gr ? await vaHTMLIa() : '') + contasCard + autoCard;
+}
+
+/* ---- Gemini e ChatGPT: fotos do produto de verdade + o molde do anúncio ----
+   As duas IAs recebem a foto da loja e devolvem cenas com AQUELE produto: as
+   5 fotos do carrossel e a apresentadora segurando o produto. O Gemini também
+   assiste a um anúncio modelo (feito no Higgsfield) e todos os roteiros
+   seguem o mesmo ritmo. Pago por uso, com a chave dele: ~US$ 0,25 por produto. */
+async function vaIaEstado(testar){
+  const a = (typeof APP === 'function') ? APP() : null;
+  if (!a || !a.iaEstado){ VA.iaEst = { semPeca:true }; return VA.iaEst; }
+  if (!testar && VA.iaEst && VA._iaEm && Date.now() - VA._iaEm < 60000) return VA.iaEst;
+  try { VA.iaEst = await a.iaEstado(!!testar); } catch (e) { VA.iaEst = { ok:false }; }
+  VA._iaEm = Date.now();
+  return VA.iaEst;
+}
+function vaIaTem(){ const e = VA.iaEst || {}; return !!((e.gemini && e.gemini.tem) || (e.chatgpt && e.chatgpt.tem)); }
+async function vaIaGuardar(qual){
+  const a = APP(); const el = document.getElementById('va-ia-' + qual);
+  const v = el ? el.value.trim() : '';
+  if (!v){ toast('Cole a chave.', 'aw'); return; }
+  const r = await a.iaGuardarChave(qual, v);
+  if (el) el.value = '';
+  if (!r || !r.ok){ toast((r && r.motivo) || 'Não consegui guardar.', 'aw'); return; }
+  toast('Testando a chave…', 'ai');
+  const e = await vaIaEstado(true); const q = e[qual] || {};
+  toast(q.valendo ? 'Chave funcionando.' : ('A chave não funcionou: ' + (q.recado || '')), q.valendo ? 'ag' : 'aw');
+  vaRender();
+}
+function vaIaEsquecer(qual){
+  confirmar('Tirar a chave', 'O JeV deixa de usar ' + (qual === 'gemini' ? 'o Gemini' : 'o ChatGPT') + ' até você colar uma chave de novo.', async () => {
+    await APP().iaEsquecerChave(qual); await vaIaEstado(true); vaRender();
+  });
+}
+async function vaIaPreferir(qual){ const r = await APP().iaPreferir(qual); if (!r.ok) toast(r.motivo, 'aw'); await vaIaEstado(false); VA._iaEm = 0; await vaIaEstado(false); vaRender(); }
+async function vaIaMolde(){
+  const a = APP();
+  const v = await a.iaEscolherVideo();
+  if (!v) return;
+  toast('O Gemini está assistindo ao anúncio modelo (até 1 minuto)…', 'ai');
+  const r = await a.iaMolde(v);
+  if (!r || !r.ok){ toast('Não deu: ' + ((r && r.motivo) || ''), 'aw'); return; }
+  toast('Molde guardado: ' + r.molde.cenas + ' cenas. Os próximos vídeos seguem esse ritmo.', 'ag');
+  VA._iaEm = 0; await vaIaEstado(false); vaRender();
+}
+function vaIaMoldeEsquecer(){
+  confirmar('Tirar o molde', 'Os vídeos voltam ao roteiro padrão do JeV.', async () => { await APP().iaEsquecerMolde(); VA._iaEm = 0; await vaIaEstado(false); vaRender(); });
+}
+async function vaHTMLIa(){
+  const e = await vaIaEstado(false);
+  if (e.semPeca) return `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-photo"></i>Gemini e ChatGPT (fotos do produto de verdade)</div><div class="bd">
+    <div class="al aw"><i class="ti ti-info-circle"></i><div>Atualize o aplicativo do Windows para usar o Gemini e o ChatGPT.</div></div></div></div>`;
+  const linha = (qual, nome, url, dica) => {
+    const q = e[qual] || {};
+    return q.tem ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b style="min-width:80px">${nome}</b>
+        <span class="st ${q.valendo === false ? 's-pend' : 's-ok'}"><i class="ti ${q.valendo === false ? 'ti-alert-circle' : 'ti-circle-check'}"></i> ${q.valendo === false ? esc(q.recado || 'não respondeu') : 'chave guardada'} · …${esc(q.final || '')}</span>
+        <button class="btn sm ${e.preferida === qual ? 'gn' : 'gh'}" onclick="vaIaPreferir('${qual}')"><i class="ti ${e.preferida === qual ? 'ti-circle-check' : 'ti-photo'}"></i>${e.preferida === qual ? 'Faz as imagens' : 'Usar esta'}</button>
+        <button class="btn sm gh" onclick="vaIaEstado(true).then(vaRender)"><i class="ti ti-refresh"></i>Testar</button>
+        <button class="btn sm gh" onclick="vaIaEsquecer('${qual}')"><i class="ti ti-trash"></i>Tirar</button></div>`
+      : `<div class="fr" style="align-items:flex-end;margin-bottom:8px"><div class="fg" style="flex:1"><label>${nome} — <a href="#" onclick="abrirFora('${url}');return false">criar a chave</a> <span class="tt">${dica}</span></label>
+        <input id="va-ia-${qual}" type="password" autocomplete="off" spellcheck="false" placeholder="cole a chave da API"></div>
+        <div class="fg"><button class="btn gn" onclick="vaIaGuardar('${qual}')"><i class="ti ti-device-floppy"></i>Guardar</button></div></div>`;
+  };
+  const m = e.molde;
+  const usd = e.usdPorImagem || { gemini:0.04, chatgpt:0.06 };
+  const pref = e.preferida || 'gemini';
+  return `<div class="card" style="margin-bottom:10px"><div class="hd"><i class="ti ti-photo"></i>Gemini e ChatGPT (fotos do produto de verdade)</div><div class="bd">
+    <div class="tt" style="margin-bottom:10px">A IA recebe a foto da loja e faz as 5 fotos do carrossel e a apresentadora <b>segurando o produto</b>. Pago por uso na sua conta da API (o plano do site não vale): cerca de US$ ${(6 * (usd[pref] || 0.04)).toFixed(2).replace('.', ',')} por produto. Uma IA é a reserva da outra.</div>
+    ${linha('gemini', 'Gemini', 'https://aistudio.google.com/apikey', '(Google AI Studio → Get API key; ative o faturamento)')}
+    ${linha('chatgpt', 'ChatGPT', 'https://platform.openai.com/api-keys', '(platform.openai.com → API keys; precisa de crédito na conta)')}
+    <div style="border-top:1px solid var(--bd,#e5e5e5);margin-top:6px;padding-top:10px">
+      <b>Anúncio modelo</b> <span class="tt">— um anúncio feito no Higgsfield que todos os outros vão seguir (ordem das cenas, ritmo e tom). Precisa do Gemini.</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        ${m ? `<span class="st s-ok"><i class="ti ti-circle-check"></i> molde de ${m.cenas} cenas${m.segundos ? ', ' + Math.round(m.segundos) + ' s' : ''}${m.tom ? ', tom ' + esc(m.tom) : ''}${m.de ? ' · ' + esc(m.de) : ''}</span>
+              <button class="btn sm gh" onclick="vaIaMolde()"><i class="ti ti-refresh"></i>Trocar o modelo</button>
+              <button class="btn sm gh" onclick="vaIaMoldeEsquecer()"><i class="ti ti-trash"></i>Tirar</button>`
+            : `<button class="btn sm ${e.gemini && e.gemini.tem ? 'gn' : 'gh'}" ${e.gemini && e.gemini.tem ? '' : 'disabled'} onclick="vaIaMolde()"><i class="ti ti-video"></i>Escolher o vídeo modelo</button>
+               <span class="tt">${e.gemini && e.gemini.tem ? 'Baixe o anúncio do Higgsfield (4 a 30 s) e escolha o arquivo aqui.' : 'Cole a chave do Gemini primeiro.'}</span>`}
+      </div></div>
+  </div></div>`;
 }
 
 /* o detalhe de uma conta: o que foi postado nela, quando e se deu certo */
@@ -1959,9 +2038,29 @@ async function vaProduzirGratis(k, key){
   }
   if (!fotos.length) return falhou('não achei foto deste produto nem na internet');
   foto = fotos[0]; k.fotoPath = foto; k.fotos = fotos;
+  /* com Gemini/ChatGPT: a IA parte da foto real e faz 5 fotos do MESMO produto
+     em uso; elas viram o carrossel e as cenas do vídeo */
+  let fotosCena = fotos; k.iaUsd = 0; k.iaMotivo = '';
+  await vaIaEstado(false);
+  if (vaIaTem() && d.iaCarrossel){
+    passo('a IA está fazendo as fotos do produto em uso');
+    let c = null; try { c = await d.iaCarrossel({ nome:k.prodNome, fotos }); } catch (x) {}
+    if (c && c.ok){ fotosCena = c.arquivos; k.fotosIA = c.arquivos; k.iaUsd += num(c.usd); }
+    else k.iaMotivo = (c && c.motivo) || 'a IA não respondeu';
+  }
+  /* com o molde (anúncio do Higgsfield): a fala segue o mesmo ritmo */
+  let cenasMolde = null;
+  if (vaIaTem() && VA.iaEst && VA.iaEst.molde && d.iaRoteiro){
+    passo('escrevendo a fala no ritmo do anúncio modelo');
+    const p = (await vaProdutos()).find(x => x.key === k.prodKey) || {};
+    let rr = null; try { rr = await d.iaRoteiro({ nome:k.prodNome, preco:k.preco, benef:p.benef || '', vendas:p.vendas || 0, cta:vaDestino(k.destino).cta }); } catch (x) {}
+    if (rr && rr.ok) cenasMolde = rr.cenas.map(c => ({ fala:String(c.fala) }));
+  }
+  const roteiro = vaRoteiroGratis(k);
+  if (cenasMolde) roteiro.cenas = cenasMolde;
   passo('criando o cenário e as imagens do anúncio');
   let im = null;
-  try { im = await d.vaImagens({ id:k.id, foto, fotos, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
+  try { im = await d.vaImagens({ id:k.id, foto, fotos:fotosCena, nome:k.prodNome, preco:k.preco, de:k.precoDe || 0,
                                  loja:vaDestino(k.destino).n, cupom:k.cupom || '' }); } catch (x) {}
   if (im && im.ok){ k.imagens = im.arquivos; k.pastaImagens = im.pasta; }
   /* a apresentadora: ela fala o roteiro de 20 s e o produto aparece ao lado */
@@ -1975,15 +2074,16 @@ async function vaProduzirGratis(k, key){
     if (ae && ae.pronto){
       passo('a apresentadora está gravando o vídeo');
       const pers = vaPersonagem(k.persId);
-      try { apr = await d.aprCriar({ descricao:(pers && pers.en) || VA_APRESENTADORA_PADRAO, fotos,
-                                     cenas:vaRoteiroGratis(k).cenas, preco:k.preco, titulo:k.prodNome }); } catch (x) {}
+      try { apr = await d.aprCriar({ descricao:(pers && pers.en) || VA_APRESENTADORA_PADRAO, fotos:fotosCena, fotoReal:foto,
+                                     comProduto:vaIaTem(), cenas:roteiro.cenas, preco:k.preco, titulo:k.prodNome }); } catch (x) {}
       if (!(apr && apr.ok)) k.aprMotivo = (apr && apr.motivo) || 'não saiu';
+      if (apr){ k.iaUsd += num(apr.iaUsd); k.aprComProduto = !!apr.comProduto; if (apr.iaMotivo && !k.iaMotivo) k.iaMotivo = apr.iaMotivo; }
     } else if (ae && !k.aprMotivo) k.aprMotivo = ae.motivo || '';
   }
   passo('montando o vídeo com voz e legenda');
   const story = (k.imagens || []).find(a => a.peca === 'story_9x16');
   let r = null;
-  try { r = await d.estCriar({ roteiro:vaRoteiroGratis(k), arquivos:[story && story.caminho].concat(fotos).filter(Boolean),
+  try { r = await d.estCriar({ roteiro, arquivos:[story && story.caminho].concat(fotosCena).filter(Boolean),
                                fotos:[], videos:[], ia:false }); }
   catch (x) { r = { ok:false, motivo:String(x && x.message || x) }; }
   if (!r || !r.ok) return falhou((r && r.motivo) || 'a montagem não terminou');
@@ -1996,7 +2096,8 @@ async function vaProduzirGratis(k, key){
   }
   await vaSalvar();
   const nCarr = (k.imagens || []).filter(a => /^carrossel_/.test(a.peca)).length;
-  st.recado = (k.apresentadora ? 'vídeo com a apresentadora' + (k.aprSincronia ? '' : ' (sem a boca sincronizada)') : 'vídeo') + (nCarr ? ', carrossel de ' + nCarr + ' fotos' : '') + ' e ' + ((k.imagens || []).length - nCarr) + ' imagens prontos, sem gastar crédito' + (k.fotosDaInternet ? ' (fotos achadas na internet: confira se é o mesmo produto)' : '');
+  const gasto = num(k.iaUsd) > 0 ? ', gastando US$ ' + num(k.iaUsd).toFixed(2).replace('.', ',') + ' de IA' : (k.fotosIA ? ', reaproveitando as fotos da IA' : ', sem gastar crédito');
+  st.recado = (k.apresentadora ? 'vídeo com a apresentadora' + (k.aprComProduto ? ' segurando o produto' : '') + (k.aprSincronia ? '' : ' (sem a boca sincronizada)') : 'vídeo') + (nCarr ? ', carrossel de ' + nCarr + ' fotos' : '') + ' e ' + ((k.imagens || []).length - nCarr) + ' imagens prontos' + gasto + (cenasMolde ? ', no ritmo do anúncio modelo' : '') + (k.iaMotivo && !k.fotosIA ? ' (a IA de imagem não respondeu: ' + vaMotivoCurto(k.iaMotivo).txt + ')' : '') + (k.fotosDaInternet ? ' (fotos achadas na internet: confira se é o mesmo produto)' : '');
   toast('Vídeo e imagens prontos: ' + String(k.prodNome).slice(0, 40), 'ag');
   if (!VA_DD._publicando) vaAssistirDoDia(k.id);
   return k;

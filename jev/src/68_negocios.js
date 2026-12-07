@@ -54,6 +54,25 @@ function negTotal(n){
   return num(n.valor);
 }
 function negPago(n){ return n.status==='Pago'; }
+/* parcelas: [{valor, venc, dtPag}] — dtPag vazio = ainda não pago */
+function negParcelado(n){ return Array.isArray(n.parcelas) && n.parcelas.length > 1; }
+function negEmAberto(n){
+  if(negParcelado(n)) return n.parcelas.filter(p=>!p.dtPag).reduce((s,p)=>s+num(p.valor),0);
+  return negPago(n) ? 0 : negTotal(n);
+}
+/* divide o total em n parcelas mensais; a última absorve o arredondamento.
+   Mantém a data de pagamento das parcelas que já existiam. */
+function negGerarParcelas(total, n, venc1, antigas){
+  n = Math.max(1, Math.min(60, Math.round(num(n)||1)));
+  const base = Math.floor(num(total) / n * 100) / 100;
+  const out = [];
+  for(let i=0;i<n;i++){
+    const valor = i < n-1 ? base : Math.round((num(total) - base*(n-1)) * 100) / 100;
+    const venc = venc1 ? (i ? addMeses(venc1, i) : venc1) : '';
+    out.push({valor, venc, dtPag: (antigas && antigas[i] && antigas[i].dtPag) || ''});
+  }
+  return out;
+}
 
 /* filtro puro — usado pela tela e pelo teste */
 function negFiltrar(lista, f){
@@ -75,7 +94,8 @@ function negResumo(lista){
     const v = negTotal(n);
     if(r[n.tipo]==null) return;
     r[n.tipo] += v; r.n[n.tipo]++;
-    if(!negPago(n)){ if(n.tipo==='venda') r.aReceber += v; else r.aPagar += v; }
+    const ab = negEmAberto(n);
+    if(ab){ if(n.tipo==='venda') r.aReceber += ab; else r.aPagar += ab; }
   });
   r.saidas = r.compra + r.diaria + r.empreita;
   r.saldo = r.venda - r.saidas;
@@ -164,10 +184,10 @@ async function negociosRender(){
           <td><b>${esc(n.desc||'—')}</b>${n.tipo==='diaria'&&n.funcao?`<br><span class="tt">${esc(n.funcao)}</span>`:''}</td>
           <td>${esc(n.pessoa||'—')}</td>
           <td class="r">${det}</td>
-          <td class="c"><span class="st ${pago?'s-ok':'s-wn'}">${pago?(t.fin==='receita'?'Recebido':'Pago'):(t.fin==='receita'?'A receber':'A pagar')}</span></td>
+          <td class="c"><span class="st ${pago?'s-ok':'s-wn'}">${pago?(t.fin==='receita'?'Recebido':'Pago'):(t.fin==='receita'?'A receber':'A pagar')}</span>${negParcelado(n)?`<br><span class="tt">${n.parcelas.filter(p=>p.dtPag).length} de ${n.parcelas.length} parcelas ${t.fin==='receita'?'recebidas':'pagas'}</span>`:''}</td>
           <td class="r n"><b style="color:${t.fin==='receita'?'var(--green)':'var(--red)'}">${t.fin==='receita'?'':'− '}${moeda(v)}</b></td>
           <td class="c no-print" onclick="event.stopPropagation()">
-            ${!pago?`<button class="ib gn" title="${t.fin==='receita'?'Marcar como recebido':'Marcar como pago'}" onclick="negBaixar(${n.id})"><i class="ti ti-circle-check"></i></button>`:''}
+            ${!pago?`<button class="ib gn" title="${negParcelado(n)?'Dar baixa na próxima parcela':(t.fin==='receita'?'Marcar como recebido':'Marcar como pago')}" onclick="negBaixar(${n.id})"><i class="ti ti-circle-check"></i></button>`:''}
             <button class="ib bl" title="Editar" onclick="negForm(${n.id})"><i class="ti ti-edit"></i></button></td></tr>`;
       }).join('')}
       </tbody><tfoot><tr><td colspan="6">${lista.length} negócio(s) · entradas ${moeda(sel.venda)} · saídas ${moeda(sel.saidas)}</td>
@@ -215,7 +235,7 @@ async function negForm(id, tipoNovo){
     esp = `<div class="fg"><label>Serviço contratado <span class="rq">*</span></label>
         <input id="ng-desc" value="${esc(n?n.desc:'')}" placeholder="Ex.: reboco da casa 2, cerca de 200 m"></div>
      <div class="fr4">
-      <div class="fg"><label>Valor fechado (R$) <span class="rq">*</span></label><input id="ng-valor" type="number" step="0.01" value="${n?num(n.valor):''}"></div>
+      <div class="fg"><label>Valor fechado (R$) <span class="rq">*</span></label><input id="ng-valor" type="number" step="0.01" value="${n?num(n.valor):''}" oninput="negCalc()"></div>
       <div class="fg"><label>Início</label><input id="ng-ini" type="date" value="${n?(n.inicio||''):hoje()}"></div>
       <div class="fg"><label>Previsão de término</label><input id="ng-fim" type="date" value="${n?(n.fim||''):''}"></div>
       <div class="fg"><label>Andamento</label><select id="ng-and">${Object.keys(ST_EMPREITA).map(s=>`<option ${n&&n.andamento===s?'selected':''}>${s}</option>`).join('')}</select></div></div>`;
@@ -224,38 +244,98 @@ async function negForm(id, tipoNovo){
   const b = `<div class="al ai" style="margin-bottom:12px;background:${t.bg};color:${t.cor};border-color:${t.cor}33">
       <i class="ti ${t.ic}"></i><div><b>${esc(t.nome)}</b> — entra no Financeiro como <b>${t.fin}</b>.</div></div>
     <div class="fr3">
-      <div class="fg"><label>Data <span class="rq">*</span></label><input id="ng-data" type="date" value="${n?(n.data||hoje()):hoje()}"${n?'':` onchange="document.getElementById('ng-venc').value=this.value"`}></div>
+      <div class="fg"><label>Data <span class="rq">*</span></label><input id="ng-data" type="date" value="${n?(n.data||hoje()):hoje()}"${n?'':` onchange="document.getElementById('ng-venc').value=this.value;if(num(val('ng-np'))>1)negParcGerar()"`}></div>
       <div class="fg"><label>${esc(t.pessoa)}</label><input id="ng-pessoa" list="ng-pl" value="${esc(n?n.pessoa||'':'')}">
         <datalist id="ng-pl">${pessoas.map(p=>`<option value="${esc(p.nome)}">`).join('')}</datalist></div>
       <div class="fg"><label>Frente do negócio</label><select id="ng-un">
         ${[...UNIDADES, UN_GERAL].map(x=>`<option value="${x.id}" ${unSel===x.id?'selected':''}>${esc(x.curto)}</option>`).join('')}</select></div></div>
     ${esp}
     <div class="fr4">
-      <div class="fg"><label>Situação</label><select id="ng-status">
+      <div class="fg"><label>Situação</label><select id="ng-status" onchange="negParcDesenhar()">
         <option value="Pago" ${pago?'selected':''}>${t.fin==='receita'?'Recebido':'Pago'}</option>
         <option value="Pendente" ${!pago?'selected':''}>${t.fin==='receita'?'A receber':'A pagar'}</option></select></div>
-      <div class="fg"><label>Vencimento</label><input id="ng-venc" type="date" value="${n?(n.venc||n.data||''):hoje()}"></div>
+      <div class="fg"><label>Vencimento</label><input id="ng-venc" type="date" value="${n?(negParcelado(n)?n.parcelas[0].venc:(n.venc||n.data||'')):hoje()}" onchange="negParcGerar()"></div>
       <div class="fg"><label>Forma de pagamento</label><select id="ng-forma">${FORMAS.map(x=>`<option ${n&&n.forma===x?'selected':''}>${x}</option>`).join('')}</select></div>
       <div class="fg"><label>Categoria no Financeiro</label><select id="ng-cat">
         ${cats.map(c=>`<option ${(n?n.cat:t.cat)===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div></div>
+    <div class="fr4">
+      <div class="fg"><label>Parcelas</label><input id="ng-np" type="number" min="1" max="60" step="1" value="${n&&negParcelado(n)?n.parcelas.length:1}" oninput="negParcGerar()"></div>
+      <div class="fg" style="grid-column:span 3"><label>&nbsp;</label><div class="tt" style="padding-top:9px">1 = à vista. Com 2 ou mais, cada parcela vence um mês depois da outra e tem o seu campo de data do pagamento.</div></div></div>
+    <div id="ng-parcs"></div>
     <div class="fg"><label>Observações</label><input id="ng-obs" value="${esc(n?n.obs||'':'')}"></div>
     <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:6px">
       <input type="checkbox" id="ng-fin" style="margin-top:3px;width:16px;height:16px" ${!n||n.lancarFin!==false?'checked':''}>
       <span><b>Lançar no Financeiro</b><br><span class="tt">Cria (ou atualiza) o lançamento de ${t.fin} deste negócio, na frente escolhida.</span></span></label>
     <div id="ng-err"></div>`;
 
+  NEG_PARC = n && negParcelado(n) ? n.parcelas.map(p=>({...p})) : [];
+  NEG_FIN = t.fin;
   modal((n?'Editar — ':'Nova — ') + t.nome, t.ic, b,
     `<button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
      ${id?`<button class="btn rd" onclick="negDel(${id})"><i class="ti ti-trash"></i>Excluir</button>`:''}
      <button class="btn pu" onclick="negSave(${id||'null'},'${tipo}')"><i class="ti ti-device-floppy"></i>Salvar</button>`);
-  negCalc();
+  const tot = document.getElementById('ng-total'); if(tot) tot.textContent = moeda(negTotalForm());
+  negParcDesenhar();   // mostra as parcelas como foram salvas, sem redividir
+}
+function negTotalForm(){
+  if(document.getElementById('ng-preco')) return Math.round(num(val('ng-qtd')) * num(val('ng-preco')) * 100) / 100;
+  if(document.getElementById('ng-vdia')) return Math.round(num(val('ng-dias')) * num(val('ng-vdia')) * 100) / 100;
+  return num(val('ng-valor'));
 }
 function negCalc(){
-  const el = document.getElementById('ng-total'); if(!el) return;
-  let v = 0;
-  if(document.getElementById('ng-preco')) v = num(val('ng-qtd')) * num(val('ng-preco'));
-  else if(document.getElementById('ng-vdia')) v = num(val('ng-dias')) * num(val('ng-vdia'));
-  el.textContent = moeda(v);
+  const el = document.getElementById('ng-total');
+  if(el) el.textContent = moeda(negTotalForm());
+  /* com parcelas, o total novo é redividido (as datas de pagamento ficam) */
+  if(num(val('ng-np')) > 1) negParcGerar(); else negParcDesenhar();
+}
+
+/* ---- parcelas no formulário ---- */
+let NEG_PARC = [];   // parcelas em edição
+let NEG_FIN = 'receita';
+function negParcGerar(){
+  const np = Math.round(num(val('ng-np')) || 1);
+  NEG_PARC = np > 1 ? negGerarParcelas(negTotalForm(), np, val('ng-venc') || val('ng-data'), NEG_PARC) : [];
+  negParcDesenhar();
+}
+function negParcLer(){
+  NEG_PARC = NEG_PARC.map((p,i)=>({
+    valor: num(val('ng-pv'+i)), venc: val('ng-pd'+i), dtPag: val('ng-pp'+i)
+  }));
+}
+function negParcHoje(i){ const e = document.getElementById('ng-pp'+i); if(e){ e.value = hoje(); negParcLer(); negParcDesenhar(); } }
+function negParcDesenhar(){
+  const box = document.getElementById('ng-parcs'); if(!box) return;
+  const st = document.getElementById('ng-status');
+  if(NEG_PARC.length < 2){
+    box.innerHTML = '';
+    if(st) st.disabled = false;
+    return;
+  }
+  if(st){ st.disabled = true; st.value = NEG_PARC.every(p=>p.dtPag) ? 'Pago' : 'Pendente'; }   // a situação sai das parcelas
+  const pagas = NEG_PARC.filter(p=>p.dtPag).length;
+  const soma = Math.round(NEG_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
+  const total = negTotalForm();
+  const verbo = NEG_FIN==='receita' ? 'recebida' : 'paga';
+  box.innerHTML = `<div class="card tw" style="margin:4px 0 10px"><div class="bd"><table>
+    <thead><tr><th class="c">Parcela</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
+      <th class="c">Data do pagamento</th><th class="c">Situação</th></tr></thead><tbody>
+    ${NEG_PARC.map((p,i)=>`<tr>
+      <td class="c n"><b>${i+1}/${NEG_PARC.length}</b></td>
+      <td class="r"><input id="ng-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:130px;text-align:right" oninput="negParcLer();negParcSoma()"></td>
+      <td class="c"><input id="ng-pd${i}" type="date" value="${esc(p.venc||'')}" onchange="negParcLer()"></td>
+      <td class="c"><div style="display:flex;gap:6px;justify-content:center;align-items:center">
+        <input id="ng-pp${i}" type="date" value="${esc(p.dtPag||'')}" onchange="negParcLer();negParcDesenhar()">
+        ${p.dtPag?'':`<button class="btn gh sm" type="button" onclick="negParcHoje(${i})">Hoje</button>`}</div></td>
+      <td class="c"><span class="st ${p.dtPag?'s-ok':'s-wn'}">${p.dtPag?(NEG_FIN==='receita'?'Recebida':'Paga'):'Em aberto'}</span></td></tr>`).join('')}
+    </tbody><tfoot><tr><td class="c">${pagas} de ${NEG_PARC.length} ${verbo}s</td>
+      <td class="r n" id="ng-psoma" style="color:${Math.abs(soma-total)>0.009?'var(--red)':''}">${moeda(soma)}</td>
+      <td colspan="3" class="tt">Deixe a data do pagamento vazia enquanto a parcela não for ${verbo}.</td></tr></tfoot></table></div></div>`;
+}
+function negParcSoma(){
+  const el = document.getElementById('ng-psoma'); if(!el) return;
+  const soma = Math.round(NEG_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
+  el.textContent = moeda(soma);
+  el.style.color = Math.abs(soma - negTotalForm()) > 0.009 ? 'var(--red)' : '';
 }
 
 /* lê o formulário e devolve o registro (sem salvar) ou {erro} */
@@ -271,6 +351,19 @@ function negLerForm(tipo){
   else { d.valor = num(val('ng-valor')); d.inicio = val('ng-ini'); d.fim = val('ng-fim'); d.andamento = val('ng-and'); }
   d.total = negTotal(d);
   if(d.total <= 0) return {erro:'O valor do negócio precisa ser maior que zero.'};
+  if(NEG_PARC.length > 1){
+    negParcLer();
+    const soma = Math.round(NEG_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
+    if(Math.abs(soma - d.total) > 0.009) return {erro:`A soma das parcelas (${moeda(soma)}) não bate com o total (${moeda(d.total)}).`};
+    if(NEG_PARC.some(p=>!p.venc)) return {erro:'Informe o vencimento de todas as parcelas.'};
+    d.parcelas = NEG_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||''}));
+    const aberta = d.parcelas.find(p=>!p.dtPag);
+    d.status = aberta ? 'Pendente' : 'Pago';
+    d.venc = aberta ? aberta.venc : d.parcelas[d.parcelas.length-1].venc;
+    d.dtPag = aberta ? '' : d.parcelas.map(p=>p.dtPag).sort().pop();
+  }else{
+    d.parcelas = null;
+  }
   return d;
 }
 
@@ -285,16 +378,28 @@ function negParaFin(n){
           refTipo:'negocio', refId:n.id, refNome:t.curto+' — '+n.desc,
           negocioId:n.id, origem:'Registro de negócios'};
 }
+/* um lançamento por parcela (ou um só, à vista) */
+function negParaFinLista(n){
+  const base = negParaFin(n);
+  if(!negParcelado(n)) return [{...base, parcela:1}];
+  const N = n.parcelas.length;
+  return n.parcelas.map((p,i)=>({...base, desc:`${base.desc} — parcela ${i+1}/${N}`, valor:num(p.valor),
+    data:p.venc||n.data, venc:p.venc||n.data, status:p.dtPag?'Pago':'Pendente', dtPag:p.dtPag||'',
+    parcela:i+1, origem:`Registro de negócios — parcela ${i+1}/${N}`}));
+}
 async function negSincFin(n){
   await finLoad();
-  const ligados = FIN.filter(l=>Number(l.negocioId)===Number(n.id));
+  const ligados = FIN.filter(l=>Number(l.negocioId)===Number(n.id))
+                     .sort((a,b)=>(num(a.parcela)||1)-(num(b.parcela)||1));
   if(n.lancarFin === false){
     for(const l of ligados) await dbDel('financeiro', l.id);
-  }else if(ligados.length){
-    await dbPut('financeiro', {...ligados[0], ...negParaFin(n)});
-    for(const l of ligados.slice(1)) await dbDel('financeiro', l.id);
   }else{
-    await dbAdd('financeiro', {contaId:CFG.contaPadrao||null, doc:'', ...negParaFin(n)});
+    const lista = negParaFinLista(n);
+    for(let i=0;i<lista.length;i++){
+      if(ligados[i]) await dbPut('financeiro', {...ligados[i], ...lista[i]});
+      else await dbAdd('financeiro', {contaId:CFG.contaPadrao||null, doc:'', ...lista[i]});
+    }
+    for(const l of ligados.slice(lista.length)) await dbDel('financeiro', l.id);
   }
   await finLoad();
 }
@@ -313,10 +418,23 @@ async function negSave(id, tipo){
 
 async function negBaixar(id){
   const n = await dbGet('negocios', id); if(!n) return;
-  const reg = {...n, status:'Pago', dtPag:hoje()};
+  const rec = negTipo(n.tipo).fin==='receita';
+  let reg, msg;
+  if(negParcelado(n)){
+    /* dá baixa só na próxima parcela em aberto */
+    const parcelas = n.parcelas.map(p=>({...p}));
+    const i = parcelas.findIndex(p=>!p.dtPag); if(i < 0) return;
+    parcelas[i].dtPag = hoje();
+    const aberta = parcelas.find(p=>!p.dtPag);
+    reg = {...n, parcelas, status:aberta?'Pendente':'Pago', venc:aberta?aberta.venc:n.venc, dtPag:aberta?'':hoje()};
+    msg = `Parcela ${i+1}/${parcelas.length} marcada como ${rec?'recebida':'paga'}.`;
+  }else{
+    reg = {...n, status:'Pago', dtPag:hoje()};
+    msg = rec ? 'Marcado como recebido.' : 'Marcado como pago.';
+  }
   await dbPut('negocios', reg);
   try{ await negSincFin(reg); }catch(e){ console.error(e); }
-  toast(negTipo(n.tipo).fin==='receita' ? 'Marcado como recebido.' : 'Marcado como pago.');
+  toast(msg);
   negociosRender();
 }
 
@@ -332,10 +450,11 @@ function negDel(id){
 
 async function negExportar(){
   const lista = negFiltrar(await dbGetAll('negocios'), {tipo:NEG_TIPO, mes:NEG_MES, sit:NEG_SIT, busca:NEG_BUSCA});
-  const linhas = [['Data','Tipo','Produto / serviço','Pessoa','Frente','Quantidade','Unidade','Preço unit.','Dias','Diária','Situação','Valor']];
+  const linhas = [['Data','Tipo','Produto / serviço','Pessoa','Frente','Quantidade','Unidade','Preço unit.','Dias','Diária','Parcelas','Situação','Valor']];
   lista.forEach(n=>linhas.push([dbr(n.data), negTipo(n.tipo).nome, n.desc, n.pessoa||'', unInfo(n.un).curto,
     n.qtd!=null?qtd(n.qtd):'', n.und||'', n.preco!=null?qtd(n.preco):'', n.dias!=null?qtd(n.dias,1):'',
-    n.valorDia!=null?qtd(n.valorDia):'', negPago(n)?'Pago':'Pendente', qtd(negTotal(n))]));
+    n.valorDia!=null?qtd(n.valorDia):'', negParcelado(n)?`${n.parcelas.filter(p=>p.dtPag).length}/${n.parcelas.length} pagas`:'à vista',
+    negPago(n)?'Pago':'Pendente', qtd(negTotal(n))]));
   exportCSV(linhas, 'negocios.csv');
 }
 
