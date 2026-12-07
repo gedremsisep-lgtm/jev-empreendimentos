@@ -344,6 +344,8 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('function negParcelado') ? true : 'não veio');
   ok('1.0.63: data da parcela aceita o ano inteiro e cada parcela tem observação',
     html.includes('function negDataOk') && html.includes('ng-po') ? true : 'não veio');
+  ok('1.0.64: módulo Despesas pessoais e parcela "Em atraso" em vermelho',
+    html.includes('function dpSituacao') && html.includes('Despesas pessoais') && html.includes('function negParcAtraso') ? true : 'não veio');
   ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
     html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
