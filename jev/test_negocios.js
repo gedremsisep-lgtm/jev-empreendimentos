@@ -1,5 +1,5 @@
 /* =========================================================================
-   REGISTRO DE NEGÓCIOS — o campo "Negócios"
+   REGISTRO DE NEGÓCIOS — o campo "Negócios" (com parcelas)
 
    O que este teste protege: os quatro tipos (venda, compra, diária, empreita)
    abrem, calculam o total, salvam no banco, aparecem na lista, filtram por
@@ -101,6 +101,42 @@ const ok = (t, v) => {
   await page.evaluate(id => negDel(id), idVenda); await page.waitForTimeout(200);
   await page.evaluate(() => document.getElementById('mkc-ok').click()); await page.waitForTimeout(500);
   ok('excluir apaga negócio e lançamento', await page.evaluate(async id => !(await dbGet('negocios', id)) && !FIN.some(l => l.negocioId === id), idVenda));
+
+  console.log('\n6) venda parcelada, com a data de pagamento de cada parcela');
+  await preencher('venda', { 'ng-desc': 'Celta 2004', 'ng-qtd': 1, 'ng-preco': 12000, 'ng-pessoa': 'Julio Cesar', 'ng-data': '2025-05-17' });
+  await page.fill('#ng-venc', '2025-05-17');
+  await page.fill('#ng-np', '3'); await page.evaluate(() => negParcGerar());
+  ok('3 parcelas de 4.000 com vencimento mês a mês', await page.evaluate(() =>
+    NEG_PARC.length === 3 && NEG_PARC.every(p => p.valor === 4000) &&
+    NEG_PARC.map(p => p.venc).join() === '2025-05-17,2025-06-17,2025-07-17' ? true : NEG_PARC));
+  ok('situação fica automática', await page.evaluate(() => document.getElementById('ng-status').disabled));
+  await page.fill('#ng-pp0', '2025-05-17'); await page.evaluate(() => { negParcLer(); negParcDesenhar(); });
+  await page.screenshot({ path: (process.env.SHOT_DIR || __dirname) + '/negocios-parcelas.png' });
+  await page.evaluate(() => negSave(null, 'venda')); await page.waitForTimeout(500);
+  const idCelta = await page.evaluate(async () => (await dbGetAll('negocios')).find(n => n.desc === 'Celta 2004').id);
+  ok('salvo com 1 de 3 pagas e situação a receber', await page.evaluate(async id => { const n = await dbGet('negocios', id);
+    return n.parcelas.length === 3 && n.parcelas[0].dtPag === '2025-05-17' && !n.parcelas[1].dtPag && n.status === 'Pendente' && n.venc === '2025-06-17' ? true : n; }, idCelta));
+  ok('Financeiro ganhou 3 lançamentos, 1 pago', await page.evaluate(id => { const l = FIN.filter(x => x.negocioId === id).sort((a, b) => a.parcela - b.parcela);
+    return l.length === 3 && l.every(x => x.valor === 4000) && l[0].status === 'Pago' && l[0].dtPag === '2025-05-17' && l[1].status === 'Pendente' && l[2].venc === '2025-07-17' && /parcela 3\/3/.test(l[2].desc) ? true : l; }, idCelta));
+  await page.evaluate(() => { NEG_TIPO = 'venda'; NEG_SIT = 'todas'; NEG_BUSCA = 'celta'; negociosRender(); }); await page.waitForTimeout(400);
+  ok('lista mostra "1 de 3 parcelas recebidas"', await page.evaluate(() => document.querySelector('#negocios-root tbody').innerText.includes('1 de 3 parcelas recebidas')));
+  await page.evaluate(id => negBaixar(id), idCelta); await page.waitForTimeout(400);
+  ok('baixa marca só a parcela 2', await page.evaluate(async id => { const n = await dbGet('negocios', id);
+    return !!n.parcelas[1].dtPag && !n.parcelas[2].dtPag && n.status === 'Pendente' && FIN.filter(x => x.negocioId === id && x.status === 'Pago').length === 2 ? true : n; }, idCelta));
+  /* editar: abre do jeito que foi salvo, sem redividir; parcela com valor errado é recusada */
+  await page.evaluate(id => negForm(id), idCelta); await page.waitForTimeout(300);
+  ok('edição abre com as 3 parcelas e as datas pagas', await page.evaluate(() => NEG_PARC.length === 3 && !!val('ng-pp0') && !!val('ng-pp1') && !val('ng-pp2')));
+  await page.fill('#ng-pv2', '3000'); await page.evaluate(() => negParcLer());
+  await page.evaluate(id => negSave(id, 'venda'), idCelta); await page.waitForTimeout(300);
+  ok('soma diferente do total é recusada', await page.evaluate(() => document.getElementById('ng-err').innerText.includes('não bate')));
+  await page.fill('#ng-pv2', '4000'); await page.fill('#ng-pp2', '2025-07-20'); await page.evaluate(() => negParcLer());
+  await page.evaluate(id => negSave(id, 'venda'), idCelta); await page.waitForTimeout(400);
+  ok('com a última paga, o negócio fica recebido', await page.evaluate(async id => { const n = await dbGet('negocios', id);
+    return n.status === 'Pago' && FIN.filter(x => x.negocioId === id).every(x => x.status === 'Pago') && FIN.filter(x => x.negocioId === id).length === 3 ? true : n; }, idCelta));
+  await page.evaluate(id => negForm(id), idCelta); await page.waitForTimeout(300);
+  await page.fill('#ng-np', '1'); await page.evaluate(() => negParcGerar());
+  await page.evaluate(id => negSave(id, 'venda'), idCelta); await page.waitForTimeout(400);
+  ok('voltar para à vista deixa 1 lançamento só', await page.evaluate(id => FIN.filter(x => x.negocioId === id).length === 1 && FIN.find(x => x.negocioId === id).valor === 12000, idCelta));
 
   ok('nenhum erro de página', erros.length === 0 ? true : erros);
   await b.close();

@@ -310,5 +310,40 @@ let ok=0, fail=0; const t=(n,c,x)=>{ if(c){ok++;console.log('  ok   '+n);} else 
   t('sem placa NVIDIA: sai o vídeo com as fotos, sem travar', ap2.video==='C:\\JeV\\z-vertical.mp4' && /NVIDIA/.test(ap2.motivo||''), JSON.stringify(ap2));
   await pg.evaluate(()=>{ closeModal('mk-form'); prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(600);
   t('Contas mostra a chave da apresentadora', await pg.locator('#va-corpo >> text=Apresentadora falando do produto').count()===1);
+  /* ---- Gemini/ChatGPT: fotos do produto de verdade + molde ---- */
+  const ia = await pg.evaluate(async()=>{
+    closeModal('mk-form'); VA_DD.estado={}; VA._iaEm=0;
+    const J=window.JeVDesktop; const ch={};
+    J.aprEstado=async()=>({pronto:true});
+    J.iaEstado=async()=>({ok:true,preferida:'gemini',gemini:{tem:true,final:'abcd'},chatgpt:{tem:false},molde:{cenas:4,segundos:15,tom:'animado'},usdPorImagem:{gemini:0.04}});
+    J.iaCarrossel=async(d)=>{ ch.car=d; return {ok:true,usd:0.2,arquivos:['C:\\ia\\1.png','C:\\ia\\2.png','C:\\ia\\3.png','C:\\ia\\4.png','C:\\ia\\5.png']}; };
+    J.iaRoteiro=async(p)=>{ ch.rot=p; return {ok:true,cenas:[{fala:'Olha isso.'},{fala:'Resolve rápido.'},{fala:'Custa pouco.'},{fala:'Link na bio.'}]}; };
+    const vi=J.vaImagens; J.vaImagens=async(d)=>{ ch.img=d; return vi(d); };
+    const ec=J.estCriar; J.estCriar=async(d)=>{ ch.est=d; return ec(d); };
+    J.aprCriar=async(d)=>{ ch.apr=d; return {ok:true,sincronia:true,iaUsd:0.04,comProduto:true,arquivos:[{caminho:'C:\\JeV\\apr2.mp4',formato:'9:16',sincronia:true}]}; };
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key);
+    return { carFoto:!!(ch.car&&ch.car.fotos&&ch.car.fotos.length), imgFotos:ch.img&&ch.img.fotos, imgFoto:ch.img&&ch.img.foto,
+             aprCom:ch.apr&&ch.apr.comProduto, aprReal:ch.apr&&ch.apr.fotoReal, aprCenas:ch.apr&&ch.apr.cenas.map(c=>c.fala),
+             estCenas:ch.est&&ch.est.roteiro.cenas.length, estArq:ch.est&&ch.est.arquivos, usd:k&&k.iaUsd, video:k&&k.videoPath,
+             recado:VA_DD.estado[alvo.key].recado };
+  });
+  t('IA: o carrossel parte da foto real do produto', ia.carFoto && ia.imgFotos && ia.imgFotos[0]==='C:\\ia\\1.png' && ia.imgFoto && !/^C:\\ia/.test(ia.imgFoto), JSON.stringify(ia));
+  t('IA: a apresentadora recebe a foto real e vem segurando o produto', ia.aprCom===true && !!ia.aprReal && ia.video==='C:\\JeV\\apr2.mp4', JSON.stringify(ia));
+  t('IA: a fala segue o anúncio modelo', ia.aprCenas && ia.aprCenas[0]==='Olha isso.' && ia.estCenas===4, JSON.stringify(ia));
+  t('IA: o vídeo usa as fotos da IA e o recado mostra o custo', ia.estArq && ia.estArq.includes('C:\\ia\\2.png') && Math.abs(ia.usd-0.24)<0.001 && /segurando o produto/.test(ia.recado) && /US\$ 0,24/.test(ia.recado) && /ritmo do anúncio modelo/.test(ia.recado), JSON.stringify(ia));
+  const ia2 = await pg.evaluate(async()=>{
+    closeModal('mk-form'); VA_DD.estado={}; VA._iaEm=0;
+    const J=window.JeVDesktop;
+    J.iaEstado=async()=>({ok:true,gemini:{tem:true},chatgpt:{tem:false},molde:null});
+    J.iaCarrossel=async()=>({ok:false,motivo:'a conta está sem saldo ou no limite (confira o faturamento)'});
+    let pediuRoteiro=false; J.iaRoteiro=async()=>{ pediuRoteiro=true; return {ok:false}; };
+    const lista=await vaDoDiaLista(false); const alvo=lista.find(p=>!vaDoDiaKit(p.key));
+    const k=await vaProduzirDoDia(alvo.key);
+    return { video:k&&k.videoPath, pediuRoteiro, recado:VA_DD.estado[alvo.key].recado };
+  });
+  t('IA sem saldo: o vídeo sai mesmo assim e avisa', !!ia2.video && /não respondeu/.test(ia2.recado) && !ia2.pediuRoteiro, JSON.stringify(ia2));
+  await pg.evaluate(()=>{ closeModal('mk-form'); prdStab(vaDoDiaUn(),'va'); }); await pg.waitForTimeout(400); await pg.evaluate(()=>vaIr('contas')); await pg.waitForTimeout(800);
+  t('Contas mostra Gemini/ChatGPT e o anúncio modelo', await pg.locator('#va-corpo >> text=Gemini e ChatGPT (fotos do produto de verdade)').count()===1 && await pg.locator('#va-corpo >> text=Anúncio modelo').count()===1);
   console.log('\n'+ok+' ok, '+fail+' falhas'); await b.close(); process.exit(fail?1:0);
 })();
