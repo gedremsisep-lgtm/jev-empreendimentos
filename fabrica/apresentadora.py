@@ -309,9 +309,11 @@ def gerar(d):
         diz('AVISO: a voz de IA não estava instalada — o vídeo sai mudo.')
 
     # a IA grátis carimba a marca dela no canto de baixo: corta antes de usar
-    limpo = os.path.join(tmp, 'rosto.png')
-    fb.rodar([ff, '-y', '-loglevel', 'error', '-i', rosto, '-vf', 'crop=iw:trunc(ih*0.92/2)*2:0:0', limpo])
-    rosto = limpo
+    # (a foto feita pelo Gemini/ChatGPT não tem marca visível: não corta)
+    if d.get('cortar_marca', True):
+        limpo = os.path.join(tmp, 'rosto.png')
+        fb.rodar([ff, '-y', '-loglevel', 'error', '-i', rosto, '-vf', 'crop=iw:trunc(ih*0.92/2)*2:0:0', limpo])
+        rosto = limpo
 
     # 2) a boca acompanhando a voz
     sinc = False
