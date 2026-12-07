@@ -342,6 +342,8 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('function vaHTMLIa') && html.includes('iaCarrossel') && html.includes('Anúncio modelo') ? true : 'não veio');
   ok('1.0.62: parcelas com data de pagamento nos Negócios',
     html.includes('function negParcelado') ? true : 'não veio');
+  ok('1.0.63: data da parcela aceita o ano inteiro e cada parcela tem observação',
+    html.includes('function negDataOk') && html.includes('ng-po') ? true : 'não veio');
   ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
     html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
