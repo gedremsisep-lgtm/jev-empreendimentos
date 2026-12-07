@@ -335,6 +335,9 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('vaBuscarFotos') && html.includes('buscando fotos do produto na internet') ? true : 'não veio');
   ok('1.0.60: a apresentadora fala do produto em 20 s',
     html.includes('aprCriar') && html.includes('Apresentadora falando do produto') ? true : 'não veio');
+  ok('1.0.61: o campo Negócios (vendas, compras, diárias e empreitas)',
+    html.includes('async function negociosRender') && html.includes('Contratação de empreita') &&
+    html.includes("'negocios'") ? true : 'não veio');
   ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
     html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
