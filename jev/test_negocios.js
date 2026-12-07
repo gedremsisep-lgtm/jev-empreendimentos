@@ -110,12 +110,24 @@ const ok = (t, v) => {
     NEG_PARC.length === 3 && NEG_PARC.every(p => p.valor === 4000) &&
     NEG_PARC.map(p => p.venc).join() === '2025-05-17,2025-06-17,2025-07-17' ? true : NEG_PARC));
   ok('situação fica automática', await page.evaluate(() => document.getElementById('ng-status').disabled));
-  await page.fill('#ng-pp0', '2025-05-17'); await page.evaluate(() => { negParcLer(); negParcDesenhar(); });
+  await page.fill('#ng-pp0', '2025-05-17'); await page.evaluate(() => { negParcLer(); negParcSelo(0); });
+  /* digitar a data com o teclado: o ano não pode travar no primeiro dígito */
+  const el1 = await page.$('#ng-pp1');
+  await page.evaluate(() => { window._pp1 = document.getElementById('ng-pp1'); });
+  await page.click('#ng-pp1'); await page.keyboard.press('Home');
+  await page.keyboard.type('06202025', { delay: 60 });
+  ok('digitando o ano a data fica 2025 e o campo não é recriado', await page.evaluate(() =>
+    document.getElementById('ng-pp1') === window._pp1 && val('ng-pp1') === '2025-06-20' ? true : val('ng-pp1')));
+  ok('no meio da digitação ano 0002 não contou como pago', await page.evaluate(() => negDataOk('0002-06-20') === false));
+  await page.fill('#ng-pp1', ''); await page.evaluate(() => { negParcLer(); negParcSelo(1); });
+  await page.fill('#ng-po0', 'entrada em dinheiro'); await page.evaluate(() => negParcLer());
   await page.screenshot({ path: (process.env.SHOT_DIR || __dirname) + '/negocios-parcelas.png' });
   await page.evaluate(() => negSave(null, 'venda')); await page.waitForTimeout(500);
   const idCelta = await page.evaluate(async () => (await dbGetAll('negocios')).find(n => n.desc === 'Celta 2004').id);
   ok('salvo com 1 de 3 pagas e situação a receber', await page.evaluate(async id => { const n = await dbGet('negocios', id);
     return n.parcelas.length === 3 && n.parcelas[0].dtPag === '2025-05-17' && !n.parcelas[1].dtPag && n.status === 'Pendente' && n.venc === '2025-06-17' ? true : n; }, idCelta));
+  ok('observação da parcela foi salva e foi para o Financeiro', await page.evaluate(async id => (await dbGet('negocios', id)).parcelas[0].obs === 'entrada em dinheiro' &&
+    FIN.find(x => x.negocioId === id && x.parcela === 1).obs.includes('entrada em dinheiro'), idCelta));
   ok('Financeiro ganhou 3 lançamentos, 1 pago', await page.evaluate(id => { const l = FIN.filter(x => x.negocioId === id).sort((a, b) => a.parcela - b.parcela);
     return l.length === 3 && l.every(x => x.valor === 4000) && l[0].status === 'Pago' && l[0].dtPag === '2025-05-17' && l[1].status === 'Pendente' && l[2].venc === '2025-07-17' && /parcela 3\/3/.test(l[2].desc) ? true : l; }, idCelta));
   await page.evaluate(() => { NEG_TIPO = 'venda'; NEG_SIT = 'todas'; NEG_BUSCA = 'celta'; negociosRender(); }); await page.waitForTimeout(400);
