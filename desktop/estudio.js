@@ -1778,7 +1778,8 @@ async function apresentadoraCriar(dados, enviar) {
   const pedido = path.join(base, 'pedido.json');
   fs.writeFileSync(pedido, JSON.stringify({
     rosto, fotos: (d.fotos || []).filter(c => c && fs.existsSync(c)).slice(0, 5),
-    cenas: d.cenas || [], preco: d.preco || 0, titulo: d.titulo || '', saida: path.join(base, 'saida')
+    cenas: d.cenas || [], preco: d.preco || 0, titulo: d.titulo || '', saida: path.join(base, 'saida'),
+    cortar_marca: d.cortarMarca !== false
   }), 'utf8');
   const r = await rodarApresentadora(['--dados', pedido], enviar);
   const lista = (r.arquivos || []).filter(a => a && a.caminho && fs.existsSync(a.caminho));

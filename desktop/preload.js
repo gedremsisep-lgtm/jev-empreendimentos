@@ -84,6 +84,17 @@ contextBridge.exposeInMainWorld('JeVDesktop', {
   /* ---- Shopee Afiliados: o link de afiliado gerado sozinho ----
      O App Secret fica guardado no computador e NUNCA volta por esta ponte:
      o que atravessa é o pedido e o link pronto. */
+  /* ---- Gemini / ChatGPT: imagens do anúncio a partir da foto real ---- */
+  iaEstado:        testar          => ipcRenderer.invoke('ia-estado', testar),
+  iaGuardarChave:  (qual, chave)   => ipcRenderer.invoke('ia-guardar-chave', qual, chave),
+  iaEsquecerChave: qual            => ipcRenderer.invoke('ia-esquecer-chave', qual),
+  iaPreferir:      qual            => ipcRenderer.invoke('ia-preferir', qual),
+  iaCarrossel:     d               => ipcRenderer.invoke('ia-carrossel', d),
+  iaApresentadora: d               => ipcRenderer.invoke('ia-apresentadora', d),
+  iaMolde:         arquivo         => ipcRenderer.invoke('ia-molde', arquivo),
+  iaEsquecerMolde: ()              => ipcRenderer.invoke('ia-esquecer-molde'),
+  iaRoteiro:       p               => ipcRenderer.invoke('ia-roteiro', p),
+  iaEscolherVideo: ()              => ipcRenderer.invoke('ia-escolher-video'),
   shDisponivel:    ()              => ipcRenderer.invoke('sh-disponivel'),
   shEstado:        ()              => ipcRenderer.invoke('sh-estado'),
   shGuardarChave:  (id, segredo)   => ipcRenderer.invoke('sh-guardar-chave', id, segredo),

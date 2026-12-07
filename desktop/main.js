@@ -91,6 +91,14 @@ try {
 /* A Shopee é a única das quatro lojas com API pública de link de afiliado.
    Mesma porta protegida das outras peças: faltando, o programa abre igual e
    a tela explica, em vez de o botão sumir sem motivo aparente. */
+/* Gemini e ChatGPT fazendo as imagens do anúncio a partir da foto real. */
+let iaImg = null;
+try {
+  iaImg = require('./ia_imagens');
+} catch (e) {
+  console.error('ia_imagens indisponível:', e && e.message);
+}
+
 let shopee = null;
 try {
   shopee = require('./shopee');
@@ -675,7 +683,18 @@ ipcMain.handle('apr-instalar', async () => {
 });
 ipcMain.handle('apr-criar', async (_e, dados) => {
   if (!estudio) return { ok: false, motivo: 'o estúdio não veio neste pacote' };
-  try { return await estudio.apresentadoraCriar(dados || {}, contaEstudio); }
+  const d = Object.assign({}, dados || {});
+  /* com a chave do Gemini/ChatGPT: a MESMA apresentadora, agora segurando o
+     produto da foto real. Sem chave ou se a IA falhar, segue como antes. */
+  let iaUsd = 0, iaMotivo = '';
+  if (d.comProduto && iaImg && !d.rosto) {
+    try {
+      const rosto = await estudio.rostoApresentadora(d);
+      const r = await iaImg.apresentadoraComProduto({ nome: d.titulo, fotos: d.fotoReal ? [d.fotoReal] : d.fotos, rosto });
+      if (r.ok) { d.rosto = r.caminho; d.cortarMarca = false; iaUsd = r.usd || 0; } else iaMotivo = r.motivo || '';
+    } catch (e) { iaMotivo = String((e && e.message) || e); }
+  }
+  try { return Object.assign(await estudio.apresentadoraCriar(d, contaEstudio), { iaUsd, iaMotivo, comProduto: !!(d.rosto && d.cortarMarca === false) }); }
   catch (e) { return { ok: false, motivo: String((e && e.message) || e) }; }
 });
 ipcMain.handle('est-parar', () => { try { return estudio ? estudio.parar() : false; } catch (e) { return false; } });
@@ -709,6 +728,22 @@ ipcMain.handle('ml-garimpar', async (_e, opcoes) => {
 });
 
 /* ---- Shopee Afiliados: gera o link de afiliado sozinho ---- */
+const semIa = { ok: false, semPeca: true, motivo: 'atualize o aplicativo' };
+ipcMain.handle('ia-estado', async (_e, testar) => { try { return iaImg ? await iaImg.estado(!!testar) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-guardar-chave', (_e, qual, chave) => { try { return iaImg ? iaImg.guardarChave(qual, chave) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-esquecer-chave', (_e, qual) => { try { return iaImg ? iaImg.esquecerChave(qual) : semIa; } catch (e) { return { ok: false }; } });
+ipcMain.handle('ia-preferir', (_e, qual) => { try { return iaImg ? iaImg.preferir(qual) : semIa; } catch (e) { return { ok: false }; } });
+ipcMain.handle('ia-carrossel', async (_e, d) => { try { return iaImg ? await iaImg.carrossel(d || {}) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-apresentadora', async (_e, d) => { try { return iaImg ? await iaImg.apresentadoraComProduto(d || {}) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-molde', async (_e, arquivo) => { try { return iaImg ? await iaImg.analisarModelo(arquivo) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-esquecer-molde', () => { try { return iaImg ? iaImg.esquecerMolde() : semIa; } catch (e) { return { ok: false }; } });
+ipcMain.handle('ia-roteiro', async (_e, p) => { try { return iaImg ? await iaImg.roteiro(p || {}) : semIa; } catch (e) { return { ok: false, motivo: String(e && e.message) }; } });
+ipcMain.handle('ia-escolher-video', async () => {
+  const r = await dialog.showOpenDialog({ title: 'Escolha o anúncio modelo (vídeo do Higgsfield)', properties: ['openFile'],
+                                          filters: [{ name: 'Vídeo', extensions: ['mp4', 'mov', 'webm', 'm4v'] }] });
+  return (r.canceled || !r.filePaths.length) ? '' : r.filePaths[0];
+});
+
 ipcMain.handle('sh-disponivel', () => !!shopee);
 ipcMain.handle('sh-estado', async () => {
   try { return shopee ? await shopee.estado() : { ok:false, semPeca:true }; }
