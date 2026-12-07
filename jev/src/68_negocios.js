@@ -55,6 +55,18 @@ function negTotal(n){
 }
 function negPago(n){ return n.status==='Pago'; }
 /* parcelas: [{valor, venc, dtPag}] — dtPag vazio = ainda não pago */
+/* parcela em atraso: não paga e (vencimento já passou OU tem observação —
+   pedido dele: escreveu observação e não pagou, é atraso) */
+function negParcAtraso(p, ref){
+  if(!p || p.dtPag) return false;
+  return !!((p.venc && p.venc < (ref||hoje())) || String(p.obs||'').trim());
+}
+/* selo de uma parcela: [texto, classe] */
+function negParcSeloInfo(p, rec){
+  if(p.dtPag) return [rec ? 'Recebida' : 'Paga', 's-ok'];
+  if(negParcAtraso(p)) return ['Em atraso', 's-bl'];
+  return ['Em aberto', 's-wn'];
+}
 function negParcelado(n){ return Array.isArray(n.parcelas) && n.parcelas.length > 1; }
 function negEmAberto(n){
   if(negParcelado(n)) return n.parcelas.filter(p=>!p.dtPag).reduce((s,p)=>s+num(p.valor),0);
@@ -179,13 +191,15 @@ async function negociosRender(){
                   : n.tipo==='diaria' ? `${qtd(n.dias,num(n.dias)%1?1:0)} dia(s) × ${moeda(n.valorDia)}`
                   : `<span class="st ${ST_EMPREITA[n.andamento]||'s-nt'}">${esc(n.andamento||'Combinada')}</span>`;
         const pago = negPago(n);
+        const atraso = pago ? 0 : negParcelado(n) ? n.parcelas.filter(p=>negParcAtraso(p)).length
+                     : (negParcAtraso({venc:n.venc, obs:''}) ? 1 : 0);
         return `<tr style="cursor:pointer" onclick="negForm(${n.id})">
           <td class="c n">${dbr(n.data)}</td>
           <td><span style="display:inline-flex;align-items:center;gap:6px;color:${t.cor};font-weight:700"><i class="ti ${t.ic}"></i>${esc(t.curto)}</span></td>
           <td><b>${esc(n.desc||'—')}</b>${n.tipo==='diaria'&&n.funcao?`<br><span class="tt">${esc(n.funcao)}</span>`:''}</td>
           <td>${esc(n.pessoa||'—')}</td>
           <td class="r">${det}</td>
-          <td class="c"><span class="st ${pago?'s-ok':'s-wn'}">${pago?(t.fin==='receita'?'Recebido':'Pago'):(t.fin==='receita'?'A receber':'A pagar')}</span>${negParcelado(n)?`<br><span class="tt">${n.parcelas.filter(p=>p.dtPag).length} de ${n.parcelas.length} parcelas ${t.fin==='receita'?'recebidas':'pagas'}</span>`:''}</td>
+          <td class="c"><span class="st ${pago?'s-ok':atraso?'s-bl':'s-wn'}">${pago?(t.fin==='receita'?'Recebido':'Pago'):atraso?`Em atraso${atraso>1?` (${atraso})`:''}`:(t.fin==='receita'?'A receber':'A pagar')}</span>${negParcelado(n)?`<br><span class="tt">${n.parcelas.filter(p=>p.dtPag).length} de ${n.parcelas.length} parcelas ${t.fin==='receita'?'recebidas':'pagas'}</span>`:''}</td>
           <td class="r n"><b style="color:${t.fin==='receita'?'var(--green)':'var(--red)'}">${t.fin==='receita'?'':'− '}${moeda(v)}</b></td>
           <td class="c no-print" onclick="event.stopPropagation()">
             ${!pago?`<button class="ib gn" title="${negParcelado(n)?'Dar baixa na próxima parcela':(t.fin==='receita'?'Marcar como recebido':'Marcar como pago')}" onclick="negBaixar(${n.id})"><i class="ti ti-circle-check"></i></button>`:''}
@@ -314,8 +328,8 @@ function negParcLer(){
 /* atualiza só o selo da linha e o rodapé, sem recriar os campos (o foco fica onde está) */
 function negParcSelo(i){
   const p = NEG_PARC[i]; const el = document.getElementById('ng-ps'+i); if(!p || !el) return;
-  el.className = 'st ' + (p.dtPag ? 's-ok' : 's-wn');
-  el.textContent = p.dtPag ? (NEG_FIN==='receita' ? 'Recebida' : 'Paga') : 'Em aberto';
+  const [tx, cl] = negParcSeloInfo(p, NEG_FIN==='receita');
+  el.className = 'st ' + cl; el.textContent = tx;
   const b = document.getElementById('ng-ph'+i); if(b) b.style.display = p.dtPag ? 'none' : '';
   const c = document.getElementById('ng-pcont');
   if(c) c.textContent = `${NEG_PARC.filter(x=>x.dtPag).length} de ${NEG_PARC.length} ${NEG_FIN==='receita'?'recebida':'paga'}s`;
@@ -346,8 +360,8 @@ function negParcDesenhar(){
       <td class="c"><div style="display:flex;gap:6px;justify-content:center;align-items:center">
         <input id="ng-pp${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.dtPag||'')}" oninput="negParcLer();negParcSelo(${i})" onchange="negParcLer();negParcSelo(${i})">
         <button id="ng-ph${i}" class="btn gh sm" type="button" onclick="negParcHoje(${i})" style="${p.dtPag?'display:none':''}">Hoje</button></div></td>
-      <td><input id="ng-po${i}" value="${esc(p.obs||'')}" placeholder="ex.: pago em dinheiro" style="min-width:150px" oninput="negParcLer()"></td>
-      <td class="c"><span id="ng-ps${i}" class="st ${p.dtPag?'s-ok':'s-wn'}">${p.dtPag?(NEG_FIN==='receita'?'Recebida':'Paga'):'Em aberto'}</span></td></tr>`).join('')}
+      <td><input id="ng-po${i}" value="${esc(p.obs||'')}" placeholder="ex.: pago em dinheiro" style="min-width:150px" oninput="negParcLer();negParcSelo(${i})"></td>
+      <td class="c"><span id="ng-ps${i}" class="st ${negParcSeloInfo(p,NEG_FIN==='receita')[1]}">${negParcSeloInfo(p,NEG_FIN==='receita')[0]}</span></td></tr>`).join('')}
     </tbody><tfoot><tr><td class="c" id="ng-pcont">${pagas} de ${NEG_PARC.length} ${verbo}s</td>
       <td class="r n" id="ng-psoma" style="color:${Math.abs(soma-total)>0.009?'var(--red)':''}">${moeda(soma)}</td>
       <td colspan="4" class="tt">Deixe a data do pagamento vazia enquanto a parcela não for ${verbo}.</td></tr></tfoot></table></div></div>`;

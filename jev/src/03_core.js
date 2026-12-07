@@ -2,9 +2,9 @@
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.63';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.64';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
-const DB_VERSION = 11;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios
+const DB_VERSION = 12;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais
 const STORES = [
   'config','contas','financeiro','recorrencias','pessoas',
   'obras','etapas','orcamento','insumos','compras','estoque','equipe','apontamentos','rdo','projetos','medicoes',
@@ -13,7 +13,7 @@ const STORES = [
   'guias','lixeira','sync',
   'programas','roteiros','publicacoes','garimpos','cortes','producoes','midiateca','vigias',
   'impressoras3d','filamentos','movfilamento','orcamentos3d','produtos3d','producoes3d',
-  'negocios'
+  'negocios','despesas'
 ];
 let db = null;
 
@@ -80,7 +80,7 @@ const PERFIS = {
   c:{nome:'Campo',     sigla:'C', desc:'Foco na execução: obras, chácara, diário e compras — sem valores consolidados'}
 };
 const PERMS = {
-  g:['hub','fin','obras','orc','crono','proj','mat','mo','rdo','med','imoveis','veiculos','chacara','produtos','info','midia','galeria','i3pn','i3calc','i3img','i3orc','i3cli','i3imp','i3fil','i3des','i3prod','i3hist','i3rel','i3cfg','pes','rel','vigias','ctl','soft','dt','meta','jogo','negocios','cel','nuvem','cfg','ver'],
+  g:['hub','fin','obras','orc','crono','proj','mat','mo','rdo','med','imoveis','veiculos','chacara','produtos','info','midia','galeria','i3pn','i3calc','i3img','i3orc','i3cli','i3imp','i3fil','i3des','i3prod','i3hist','i3rel','i3cfg','pes','rel','vigias','ctl','soft','dt','meta','jogo','negocios','despesas','cel','nuvem','cfg','ver'],
   o:['hub','fin','obras','orc','crono','proj','mat','mo','rdo','med','imoveis','veiculos','chacara','produtos','info','midia','galeria','i3pn','i3calc','i3img','i3orc','i3cli','i3imp','i3fil','i3des','i3prod','i3hist','i3rel','i3cfg','pes','rel','vigias','ctl','soft','negocios','cel','nuvem','ver'],
   c:['hub','obras','crono','mat','mo','rdo','proj','chacara','galeria','pes','vigias','cel']
 };
@@ -102,7 +102,7 @@ function go(pg){
   document.getElementById('bn-'+pg)?.classList.add('on');
   renderCtxBar(u);
   window.scrollTo(0,0);
-  const R = {vigias:vigiasRender, ctl:controleRender, soft:softRender, dt:dtRender, meta:metaRender, jogo:jogoRender, negocios:negociosRender, hub:hubRender, fin:finRender, obras:obrasRender, orc:orcRender, crono:cronoRender, proj:projRender,
+  const R = {vigias:vigiasRender, ctl:controleRender, soft:softRender, dt:dtRender, meta:metaRender, jogo:jogoRender, negocios:negociosRender, despesas:despesasRender, hub:hubRender, fin:finRender, obras:obrasRender, orc:orcRender, crono:cronoRender, proj:projRender,
              mat:matRender, mo:moRender, rdo:rdoRender, med:medRender, imoveis:imoveisRender,
              veiculos:veiculosRender, chacara:chacaraRender, produtos:produtosRender, info:infoRender,
              midia:midiaEntrar, galeria:galeriaRender, pes:pesRender, rel:relRender, cel:celRender, nuvem:nuvemRender, cfg:cfgRender,
@@ -128,7 +128,7 @@ async function safeRender(fn,pg){
    UNIDADES resolveria em menos linhas e estragaria o financeiro, que percorre
    UNIDADES para ratear receita e despesa por negócio. */
 function unidadeDaPagina(pg){
-  return [...UNIDADES, ESCRITORIO, SOFTWARE, DAYTRADE, META, JOGO, NEGOCIOS].find(u=>u.pg===pg || (u.tabs||[]).some(t=>t[0]===pg));
+  return [...UNIDADES, ESCRITORIO, SOFTWARE, DAYTRADE, META, JOGO, NEGOCIOS, DESPESAS].find(u=>u.pg===pg || (u.tabs||[]).some(t=>t[0]===pg));
 }
 
 function renderCtxBar(u){
@@ -153,7 +153,7 @@ function renderCtxBar(u){
 function menuNegocios(el){
   const d = document.getElementById('dropneg');
   if(d.style.display==='block'){ fecharDrops(); return; }
-  d.innerHTML = [...UNIDADES, ESCRITORIO, SOFTWARE, DAYTRADE, META, JOGO, NEGOCIOS].filter(u=>PERMS[CU].includes(u.pg)).map(u=>
+  d.innerHTML = [...UNIDADES, ESCRITORIO, SOFTWARE, DAYTRADE, META, JOGO, NEGOCIOS, DESPESAS].filter(u=>PERMS[CU].includes(u.pg)).map(u=>
     `<div onclick="go('${u.pg}')" style="display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:9px;cursor:pointer"
        onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
        <div style="width:32px;height:32px;border-radius:9px;background:${u.bg};color:${u.cor};display:flex;align-items:center;justify-content:center;font-size:18px">

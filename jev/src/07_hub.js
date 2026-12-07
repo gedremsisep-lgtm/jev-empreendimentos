@@ -97,6 +97,7 @@ async function hubRender(){
   if(PERMS[CU].includes(META.pg)) h += metaCardHub();
   if(PERMS[CU].includes(JOGO.pg)) h += jogoCardHub();
   if(PERMS[CU].includes(NEGOCIOS.pg)) h += await negCardHub();
+  if(PERMS[CU].includes(DESPESAS.pg)) h += await dpCardHub();
   h += `</div>`;
 
   // ------- atalhos -------
