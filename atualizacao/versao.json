@@ -1,15 +1,23 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.61",
-  "arquivo": "jev-1.0.61.html",
+  "versao": "1.0.62",
+  "arquivo": "jev-1.0.62.html",
   "data": "2026-12-07",
-  "sha256": "3041b05d5e8f466245151a0da08785c9d62aa0f1b68c9e9871e96ce892fe05da",
-  "tamanho": 2807969,
+  "sha256": "a201537fa77b32fdd9bfcdadf4c4e217217d401c903187baffa63fc048bc4e7a",
+  "tamanho": 2823631,
   "notas": [
-    "Novo campo Negócios: registro de vendas e compras de produtos, diárias e empreitas, com filtros e ligação com o Financeiro"
+    "Anúncios com o produto de verdade: Gemini e ChatGPT fazem o carrossel e a apresentadora segurando o produto a partir da foto da loja",
+    "Anúncio modelo: o Gemini estuda um anúncio do Higgsfield e os roteiros seguem o mesmo ritmo",
+    "Negócios: parcelas com data de pagamento"
   ],
-  "substitui": "1.0.60",
+  "substitui": "1.0.61",
   "anteriores": [
+    {
+      "versao": "1.0.61",
+      "arquivo": "jev-1.0.61.html",
+      "sha256": "3041b05d5e8f466245151a0da08785c9d62aa0f1b68c9e9871e96ce892fe05da",
+      "data": "2026-12-07"
+    },
     {
       "versao": "1.0.60",
       "arquivo": "jev-1.0.60.html",
@@ -38,18 +46,6 @@
       "versao": "1.0.56",
       "arquivo": "jev-1.0.56.html",
       "sha256": "ed6ad12bafa75540504d70641b340ff7d55228418b22c6d74e0a05d3d3cb9e50",
-      "data": "2026-12-06"
-    },
-    {
-      "versao": "1.0.55",
-      "arquivo": "jev-1.0.55.html",
-      "sha256": "38772d77da3142ba38a8744856f06cc99afce9c748241275c7cf9e0b5c7b201d",
-      "data": "2026-12-06"
-    },
-    {
-      "versao": "1.0.54",
-      "arquivo": "jev-1.0.54.html",
-      "sha256": "c12f5bbb55d36d650f13c52099f261b499e7392ece336e47db41278f5e80f5dc",
       "data": "2026-12-06"
     }
   ]
