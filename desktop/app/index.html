@@ -910,7 +910,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.62';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.63';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 11;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios
 const STORES = [
@@ -31984,7 +31984,8 @@ function negGerarParcelas(total, n, venc1, antigas){
   for(let i=0;i<n;i++){
     const valor = i < n-1 ? base : Math.round((num(total) - base*(n-1)) * 100) / 100;
     const venc = venc1 ? (i ? addMeses(venc1, i) : venc1) : '';
-    out.push({valor, venc, dtPag: (antigas && antigas[i] && antigas[i].dtPag) || ''});
+    const a = (antigas && antigas[i]) || {};
+    out.push({valor, venc, dtPag: a.dtPag || '', obs: a.obs || ''});
   }
   return out;
 }
@@ -32209,15 +32210,34 @@ let NEG_PARC = [];   // parcelas em edição
 let NEG_FIN = 'receita';
 function negParcGerar(){
   const np = Math.round(num(val('ng-np')) || 1);
+  const v1 = val('ng-venc') || val('ng-data');
+  if(np > 1 && v1 && !negDataOk(v1)) return;   // ainda digitando o ano
   NEG_PARC = np > 1 ? negGerarParcelas(negTotalForm(), np, val('ng-venc') || val('ng-data'), NEG_PARC) : [];
   negParcDesenhar();
 }
+/* uma data só vale com ano de verdade: enquanto ele digita o ano, o Chrome
+   já entrega "0002-07-05" no primeiro dígito — isso NÃO conta como pago */
+function negDataOk(d){ return /^\d{4}-\d{2}-\d{2}$/.test(d||'') && Number(String(d).slice(0,4)) >= 1900; }
 function negParcLer(){
-  NEG_PARC = NEG_PARC.map((p,i)=>({
-    valor: num(val('ng-pv'+i)), venc: val('ng-pd'+i), dtPag: val('ng-pp'+i)
-  }));
+  NEG_PARC = NEG_PARC.map((p,i)=>{
+    const pp = val('ng-pp'+i), pd = val('ng-pd'+i);
+    return { valor: num(val('ng-pv'+i)), venc: negDataOk(pd) ? pd : (p.venc||''),
+             dtPag: negDataOk(pp) ? pp : (pp ? (p.dtPag||'') : ''),
+             obs: document.getElementById('ng-po'+i) ? val('ng-po'+i) : (p.obs||'') };
+  });
 }
-function negParcHoje(i){ const e = document.getElementById('ng-pp'+i); if(e){ e.value = hoje(); negParcLer(); negParcDesenhar(); } }
+/* atualiza só o selo da linha e o rodapé, sem recriar os campos (o foco fica onde está) */
+function negParcSelo(i){
+  const p = NEG_PARC[i]; const el = document.getElementById('ng-ps'+i); if(!p || !el) return;
+  el.className = 'st ' + (p.dtPag ? 's-ok' : 's-wn');
+  el.textContent = p.dtPag ? (NEG_FIN==='receita' ? 'Recebida' : 'Paga') : 'Em aberto';
+  const b = document.getElementById('ng-ph'+i); if(b) b.style.display = p.dtPag ? 'none' : '';
+  const c = document.getElementById('ng-pcont');
+  if(c) c.textContent = `${NEG_PARC.filter(x=>x.dtPag).length} de ${NEG_PARC.length} ${NEG_FIN==='receita'?'recebida':'paga'}s`;
+  const st = document.getElementById('ng-status');
+  if(st) st.value = NEG_PARC.every(x=>x.dtPag) ? 'Pago' : 'Pendente';
+}
+function negParcHoje(i){ const e = document.getElementById('ng-pp'+i); if(e){ e.value = hoje(); negParcLer(); negParcSelo(i); } }
 function negParcDesenhar(){
   const box = document.getElementById('ng-parcs'); if(!box) return;
   const st = document.getElementById('ng-status');
@@ -32233,18 +32253,19 @@ function negParcDesenhar(){
   const verbo = NEG_FIN==='receita' ? 'recebida' : 'paga';
   box.innerHTML = `<div class="card tw" style="margin:4px 0 10px"><div class="bd"><table>
     <thead><tr><th class="c">Parcela</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
-      <th class="c">Data do pagamento</th><th class="c">Situação</th></tr></thead><tbody>
+      <th class="c">Data do pagamento</th><th>Observação</th><th class="c">Situação</th></tr></thead><tbody>
     ${NEG_PARC.map((p,i)=>`<tr>
       <td class="c n"><b>${i+1}/${NEG_PARC.length}</b></td>
       <td class="r"><input id="ng-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:130px;text-align:right" oninput="negParcLer();negParcSoma()"></td>
-      <td class="c"><input id="ng-pd${i}" type="date" value="${esc(p.venc||'')}" onchange="negParcLer()"></td>
+      <td class="c"><input id="ng-pd${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.venc||'')}" onchange="negParcLer()"></td>
       <td class="c"><div style="display:flex;gap:6px;justify-content:center;align-items:center">
-        <input id="ng-pp${i}" type="date" value="${esc(p.dtPag||'')}" onchange="negParcLer();negParcDesenhar()">
-        ${p.dtPag?'':`<button class="btn gh sm" type="button" onclick="negParcHoje(${i})">Hoje</button>`}</div></td>
-      <td class="c"><span class="st ${p.dtPag?'s-ok':'s-wn'}">${p.dtPag?(NEG_FIN==='receita'?'Recebida':'Paga'):'Em aberto'}</span></td></tr>`).join('')}
-    </tbody><tfoot><tr><td class="c">${pagas} de ${NEG_PARC.length} ${verbo}s</td>
+        <input id="ng-pp${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.dtPag||'')}" oninput="negParcLer();negParcSelo(${i})" onchange="negParcLer();negParcSelo(${i})">
+        <button id="ng-ph${i}" class="btn gh sm" type="button" onclick="negParcHoje(${i})" style="${p.dtPag?'display:none':''}">Hoje</button></div></td>
+      <td><input id="ng-po${i}" value="${esc(p.obs||'')}" placeholder="ex.: pago em dinheiro" style="min-width:150px" oninput="negParcLer()"></td>
+      <td class="c"><span id="ng-ps${i}" class="st ${p.dtPag?'s-ok':'s-wn'}">${p.dtPag?(NEG_FIN==='receita'?'Recebida':'Paga'):'Em aberto'}</span></td></tr>`).join('')}
+    </tbody><tfoot><tr><td class="c" id="ng-pcont">${pagas} de ${NEG_PARC.length} ${verbo}s</td>
       <td class="r n" id="ng-psoma" style="color:${Math.abs(soma-total)>0.009?'var(--red)':''}">${moeda(soma)}</td>
-      <td colspan="3" class="tt">Deixe a data do pagamento vazia enquanto a parcela não for ${verbo}.</td></tr></tfoot></table></div></div>`;
+      <td colspan="4" class="tt">Deixe a data do pagamento vazia enquanto a parcela não for ${verbo}.</td></tr></tfoot></table></div></div>`;
 }
 function negParcSoma(){
   const el = document.getElementById('ng-psoma'); if(!el) return;
@@ -32271,7 +32292,9 @@ function negLerForm(tipo){
     const soma = Math.round(NEG_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
     if(Math.abs(soma - d.total) > 0.009) return {erro:`A soma das parcelas (${moeda(soma)}) não bate com o total (${moeda(d.total)}).`};
     if(NEG_PARC.some(p=>!p.venc)) return {erro:'Informe o vencimento de todas as parcelas.'};
-    d.parcelas = NEG_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||''}));
+    const ruim = [...document.querySelectorAll('[id^="ng-pp"],[id^="ng-pd"]')].find(e=>e.value && !negDataOk(e.value));
+    if(ruim) return {erro:'Tem uma data de parcela com o ano incompleto. Confira as datas antes de salvar.'};
+    d.parcelas = NEG_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||'', obs:p.obs||''}));
     const aberta = d.parcelas.find(p=>!p.dtPag);
     d.status = aberta ? 'Pendente' : 'Pago';
     d.venc = aberta ? aberta.venc : d.parcelas[d.parcelas.length-1].venc;
@@ -32300,6 +32323,7 @@ function negParaFinLista(n){
   const N = n.parcelas.length;
   return n.parcelas.map((p,i)=>({...base, desc:`${base.desc} — parcela ${i+1}/${N}`, valor:num(p.valor),
     data:p.venc||n.data, venc:p.venc||n.data, status:p.dtPag?'Pago':'Pendente', dtPag:p.dtPag||'',
+    obs:[n.obs, p.obs].filter(Boolean).join(' · '),
     parcela:i+1, origem:`Registro de negócios — parcela ${i+1}/${N}`}));
 }
 async function negSincFin(n){
