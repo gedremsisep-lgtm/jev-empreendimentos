@@ -161,6 +161,58 @@ const ok = (t, v) => { if (v === true) { console.log('  OK    ' + t); return; }
     return d.parcelas[0].valor === 650 && d.parcelas.find(p => p.venc.slice(0, 7) === mk).valor === 812.35 ? true : d.parcelas; }, [idE, mk]));
   await page.evaluate(() => { DP_ABA = 'fixas'; despesasRender(); }); await page.waitForTimeout(300);
 
+  console.log('\n7) contas variáveis: cartão (fatura pode vir ou não) e contratos parcelados');
+  await page.evaluate(() => { DP_ABA = 'var'; DP_FMES = ''; despesasRender(); }); await page.waitForTimeout(500);
+  ok('aba Contas variáveis existe', await page.evaluate(() => document.querySelector('.tab.on').innerText.includes('Contas variáveis')));
+  ok('consórcio é categoria', await page.evaluate(() => dpCat('consorcio').nome === 'Consórcio'));
+  ok('o cartão avulso de antes aparece para organizar', await page.evaluate(() => document.getElementById('dp-body').innerText.includes('Organizar por cartão')));
+  await page.evaluate(() => dpVarConverter()); await page.waitForTimeout(600);
+  const idC = await page.evaluate(async () => (await dbGetAll('despesas')).find(d => d.variavel && d.cat === 'cartao').id);
+  ok('o cartão virou "fatura do mês", numa linha', await page.evaluate(i => !!document.getElementById('dpv-l' + i), idC));
+  /* cartão novo cadastrado sem fatura */
+  await page.evaluate(() => dpNovoCartao()); await page.waitForTimeout(300);
+  await page.fill('#dp-desc', 'Cartão Inter'); await page.fill('#dp-credor', 'Inter');
+  await page.evaluate(() => dpSave(null)); await page.waitForTimeout(500);
+  const idI = await page.evaluate(async () => (await dbGetAll('despesas')).find(d => d.desc === 'Cartão Inter').id);
+  ok('cartão novo pode ficar sem fatura', await page.evaluate(async i => { const d = await dbGet('despesas', i); return d.variavel && d.parcelas.length === 0 && document.getElementById('dpv-l' + i).innerText.includes('Sem fatura'); }, idI));
+  await page.evaluate(i => dpVarPagar(i, mesAtual()), idI); await page.waitForTimeout(300);
+  ok('Pagar sem valor avisa e não marca nada', await page.evaluate(async i => (await dbGet('despesas', i)).parcelas.length === 0, idI));
+  await page.fill(`#dpv-v${idI}`, '1534.90'); await page.dispatchEvent(`#dpv-v${idI}`, 'change'); await page.waitForTimeout(500);
+  ok('digitar o valor cria a fatura do mês', await page.evaluate(async ([i, mk]) => { const d = await dbGet('despesas', i); return d.parcelas.length === 1 && d.parcelas[0].valor === 1534.9 && d.parcelas[0].venc.slice(0, 7) === mk; }, [idI, mk]));
+  await page.evaluate(i => document.querySelector(`#dpv-l${i} button.btn.gn`).click(), idI); await page.waitForTimeout(500);
+  ok('pagar a fatura NÃO cria o mês seguinte', await page.evaluate(async i => { const d = await dbGet('despesas', i); return d.parcelas.length === 1 && d.parcelas[0].dtPag === hoje(); }, idI));
+  await page.evaluate(() => dpFixaMesIr(1)); await page.waitForTimeout(400);
+  ok('no mês seguinte o cartão aparece "Sem fatura"', await page.evaluate(i => document.getElementById('dpv-l' + i).innerText.includes('Sem fatura'), idI));
+  await page.evaluate(() => dpFixaMesIr(0)); await page.waitForTimeout(300);
+  /* fatura digitada por engano: apagar (0) tira o mês */
+  await page.fill(`#dpv-v${idC}`, '0'); await page.dispatchEvent(`#dpv-v${idC}`, 'change'); await page.waitForTimeout(500);
+  ok('zerar uma fatura não paga tira o mês', await page.evaluate(async ([i, mk]) => (await dbGet('despesas', i)).parcelas.every(p => p.venc.slice(0, 7) !== mk), [idC, mk]));
+
+  /* financiamento de 36x com 2 já pagas, consórcio de 60x */
+  await page.evaluate(async () => {
+    const mk = mesAtual(); const h = hoje();
+    const parc = (n, v, ini, pagas) => Array.from({length:n}, (_, i) => ({valor:v, venc:addMeses(ini, i), dtPag:i < pagas ? addMeses(ini, i) : '', obs:''}));
+    await dbAdd('despesas', {desc:'Financiamento do carro', cat:'financ', credor:'Banco X', data:h, forma:'Boleto', fixa:false, lancarFin:false, parcelas:parc(36, 1250, addMeses(h, -2), 2)});
+    await dbAdd('despesas', {desc:'Consórcio da casa', cat:'consorcio', credor:'Porto', data:h, forma:'Boleto', fixa:false, lancarFin:false, parcelas:parc(60, 480, addMeses(h, 1), 0)});
+  });
+  await page.evaluate(() => despesasRender()); await page.waitForTimeout(500);
+  const idF2 = await page.evaluate(async () => (await dbGetAll('despesas')).find(d => d.desc === 'Financiamento do carro').id);
+  const idCs = await page.evaluate(async () => (await dbGetAll('despesas')).find(d => d.desc === 'Consórcio da casa').id);
+  ok('contrato mostra pagas, parcela do mês, saldo e término', await page.evaluate(([i]) => { const t = document.getElementById('dpc-l' + i).innerText;
+    return t.includes('2 de 36') && t.includes('faltam 34') && t.includes('3/36') && t.includes('42.500,00') && t.includes('Pagar 3/36'); }, [idF2]));
+  ok('consórcio sem parcela no mês mostra a próxima', await page.evaluate(i => { const t = document.getElementById('dpc-l' + i).innerText; return t.includes('nenhuma em') && t.includes('próxima 1/60') && t.includes('28.800,00'); }, idCs));
+  ok('saldo devedor do topo soma os contratos', await page.evaluate(() => document.getElementById('dpv-saldo').innerText.includes('71.300,00')));
+  await page.waitForTimeout(4000); await shot('despesas-variaveis.png');
+  await page.evaluate(i => document.querySelector(`#dpc-l${i} button.btn.gn`).click(), idF2); await page.waitForTimeout(500);
+  ok('Pagar marca a parcela do mês', await page.evaluate(async i => { const d = await dbGet('despesas', i); return d.parcelas[2].dtPag === hoje() && d.parcelas.filter(p => p.dtPag).length === 3; }, idF2));
+  ok('o saldo cai e o botão passa para a próxima', await page.evaluate(i => { const t = document.getElementById('dpc-l' + i).innerText; return t.includes('41.250,00') && t.includes('Pagar 4/36') && t.includes('3 de 36'); }, idF2));
+  await page.evaluate(i => document.querySelector(`#dpc-l${i} button[title^="Desfazer"]`).click(), idF2); await page.waitForTimeout(500);
+  ok('Desfazer devolve a última parcela paga', await page.evaluate(async i => { const d = await dbGet('despesas', i); return !d.parcelas[2].dtPag && d.parcelas.filter(p => p.dtPag).length === 2; }, idF2));
+  ok('contratos não entram nas contas fixas nem viram candidatos', await page.evaluate(async () => dpFixaCandidatas(await dbGetAll('despesas')).every(g => !['financ', 'consorcio', 'cartao'].includes(g[0].cat))));
+  await page.evaluate(i => dpForm(i), idC); await page.waitForTimeout(300);
+  ok('editar o cartão mostra uma fatura por mês', await page.evaluate(() => document.querySelector('#dp-parcs thead th').innerText.toLowerCase().includes('mês')));
+  await page.evaluate(() => closeModal('mk-form'));
+
   ok('nenhum erro de página', erros.length === 0 ? true : erros);
   await b.close();
   console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
