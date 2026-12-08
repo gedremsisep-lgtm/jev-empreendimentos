@@ -348,6 +348,8 @@ fs.writeFileSync(EMBUTIDO,
     html.includes('function dpSituacao') && html.includes('Despesas pessoais') && html.includes('function negParcAtraso') ? true : 'não veio');
   ok('1.0.65: contas fixas mês a mês, negócio vinculado ao veículo e aba Projetos em Obras',
     html.includes('function dpFixasGarantir') && html.includes('Vinculado a') && html.includes('async function obProjRender') ? true : 'não veio');
+  ok('1.0.66: contas variáveis (cartão, financiamento, consórcio, renegociação)',
+    html.includes('function dpContratoPagar') && html.includes('function dpVarPagar') && html.includes('Contas variáveis') ? true : 'não veio');
   ok('1.0.58: vídeo e imagens do anúncio grátis, no computador',
     html.includes('function vaProduzirGratis') && html.includes('vaImagens') && html.includes('no seu computador') ? true : 'não veio');
   ok('e continua sendo o dedo do dono quem aperta enviar — nada de postagem automática',
