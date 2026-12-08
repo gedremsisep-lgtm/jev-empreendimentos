@@ -24,7 +24,7 @@ const ok = (t, v) => { if (v === true) { console.log('  OK    ' + t); return; }
   const shot = n => page.screenshot({ path: (process.env.SHOT_DIR || __dirname) + '/' + n });
 
   console.log('\n1) o módulo existe');
-  ok('banco v12 com a tabela despesas', await page.evaluate(() => DB_VERSION === 12 && db.objectStoreNames.contains('despesas')));
+  ok('banco v12 com a tabela despesas', await page.evaluate(() => DB_VERSION >= 12 && db.objectStoreNames.contains('despesas')));
   ok('só o perfil Gestão entra', await page.evaluate(() => PERMS.g.includes('despesas') && !PERMS.o.includes('despesas') && !PERMS.c.includes('despesas')));
   ok('aparece no menu Negócios', await page.evaluate(() => { menuNegocios(document.getElementById('mn-neg')); const t = document.getElementById('dropneg').innerText; fecharDrops(); return t.includes('Despesas pessoais'); }));
   await page.evaluate(() => go('hub')); await page.waitForTimeout(600);
@@ -103,6 +103,63 @@ const ok = (t, v) => { if (v === true) { console.log('  OK    ' + t); return; }
   await page.evaluate(i => dpDel(i), idF); await page.waitForTimeout(200);
   await page.evaluate(() => document.getElementById('mkc-ok').click()); await page.waitForTimeout(500);
   ok('excluir apaga a despesa e os lançamentos', await page.evaluate(async i => !(await dbGet('despesas', i)) && !FIN.some(l => l.despesaId === i), idF));
+
+  console.log('\n6) contas fixas: uma linha por conta, valor do mês e pagar com um clique');
+  await page.evaluate(async () => { for (const d of await dbGetAll('despesas')) await dbDel('despesas', d.id); });
+  const mesPas = await page.evaluate(h => addMeses(h, -1), hj);
+  await page.evaluate(async ([h, mp]) => {
+    const av = (desc, cat, credor, valor, venc, dtPag) => dbAdd('despesas', {desc, cat, credor, data:venc, forma:'Pix', obs:'', fixa:false, lancarFin:false,
+      parcelas:[{valor, venc, dtPag:dtPag||'', obs:''}]});
+    await av('Energia - Casa', 'energia', 'Energisa', 700, h);
+    await av('Energia - Casa', 'energia', 'Energisa', 640, mp, mp);          // a mesma conta no mês passado, já paga
+    await av('Água - Casa', 'agua', 'Águas Guariroba', 200, h);
+    await av('Alimentação', 'outros', '', 2250, h);
+    await av('Fatura do cartão', 'cartao', 'Nubank', 900, h);               // cartão não é conta fixa
+  }, [hj, mesPas]);
+  await page.evaluate(() => { DP_ABA = 'fixas'; DP_FMES = ''; go('despesas'); }); await page.waitForTimeout(500);
+  ok('a aba Contas fixas abre primeiro', await page.evaluate(() => DP_ABA === 'fixas' && document.querySelector('.tab.on').innerText.includes('Contas fixas')));
+  ok('avisa das despesas avulsas que parecem fixas (sem o cartão)', await page.evaluate(() => { const g = dpFixaCandidatas([]); const t = document.getElementById('dp-body').innerText;
+    return t.includes('3 despesa(s)') && t.includes('Transformar em contas fixas') && !t.includes('Fatura do cartão'); }));
+  await page.evaluate(() => dpFixaConverterForm()); await page.waitForTimeout(300);
+  await page.evaluate(() => dpFixaConverter()); await page.waitForTimeout(700);
+  const fx = await page.evaluate(async () => (await dbGetAll('despesas')).filter(d => d.fixa).map(d => ({desc:d.desc, n:d.parcelas.length, id:d.id})));
+  ok('viraram 3 contas fixas e a energia dos dois meses virou uma só', fx.length === 3 && fx.find(d => d.desc === 'Energia - Casa').n >= 2 ? true : fx);
+  ok('o cartão continua avulso', await page.evaluate(async () => (await dbGetAll('despesas')).some(d => d.cat === 'cartao' && !d.fixa)));
+  ok('uma linha por conta na tela', await page.evaluate(() => document.querySelectorAll('#dpf-tab tbody tr').length === 3));
+  const idE = fx.find(d => d.desc === 'Energia - Casa').id;
+  ok('o mês passado aparece pago na coluna do histórico', await page.evaluate(i => { const c = document.querySelector(`#dpf-l${i} .dpf-h:nth-child(5)`); return !!c && c.innerText.includes('640') && !!c.querySelector('.ti-circle-check'); }, idE));
+  /* a conta chegou com outro valor */
+  await page.fill(`#dpf-v${idE}`, '812.35'); await page.dispatchEvent(`#dpf-v${idE}`, 'change'); await page.waitForTimeout(500);
+  ok('mudar o valor do mês grava só aquele mês', await page.evaluate(async ([i, mk]) => { const d = await dbGet('despesas', i);
+    return d.parcelas.find(p => p.venc.slice(0, 7) === mk).valor === 812.35 && d.parcelas.some(p => p.valor === 640); }, [idE, mk]));
+  await shot('despesas-fixas.png');
+  await page.evaluate(i => document.querySelector(`#dpf-l${i} button.btn.gn`).click(), idE); await page.waitForTimeout(600);
+  const proxMk = await page.evaluate(m => dpMk(m, 1), mk);
+  ok('Pagar marca o mês como pago hoje', await page.evaluate(async ([i, mk]) => (await dbGet('despesas', i)).parcelas.find(p => p.venc.slice(0, 7) === mk).dtPag === hoje(), [idE, mk]));
+  ok('o mês seguinte já fica criado com o mesmo valor', await page.evaluate(async ([i, m]) => { const p = (await dbGet('despesas', i)).parcelas.find(p => p.venc.slice(0, 7) === m);
+    return !!p && p.valor === 812.35 && !p.dtPag; }, [idE, proxMk]));
+  ok('a linha mostra "Paga em" e o botão Desfazer', await page.evaluate(i => { const t = document.getElementById('dpf-l' + i).innerText; return t.includes('Paga em') && t.includes('Desfazer'); }, idE));
+  ok('o topo conta 1 de 3 pagas', await page.evaluate(() => document.getElementById('dpf-cont').innerText.includes('1 de 3')));
+  await page.waitForTimeout(4500); await shot('despesas-fixas-pago.png');
+  await page.evaluate(([i, m]) => dpFixaDesfazer(i, m), [idE, mk]); await page.waitForTimeout(500);
+  ok('Desfazer volta para em aberto', await page.evaluate(async ([i, mk]) => (await dbGet('despesas', i)).parcelas.find(p => p.venc.slice(0, 7) === mk).dtPag === '', [idE, mk]));
+  await page.evaluate(() => dpFixaMesIr(1)); await page.waitForTimeout(400);
+  ok('a seta leva ao mês seguinte', await page.evaluate(m => dpFMes() === m && document.getElementById('dp-body').innerText.includes(dmesL(m)), proxMk));
+  await page.evaluate(() => dpFixaMesIr(0)); await page.waitForTimeout(300);
+  /* conta fixa antiga: o mês atual aparece sozinho */
+  const idV = await page.evaluate(async () => dbAdd('despesas', {desc:'Internet - Chácara', cat:'internet', credor:'Starlink', fixa:true, dia:5, lancarFin:false,
+    parcelas:[{valor:200, venc:addMeses(hoje(), -3).slice(0, 8) + '05', dtPag:addMeses(hoje(), -3), obs:''}]}));
+  await page.evaluate(() => despesasRender()); await page.waitForTimeout(600);
+  ok('conta fixa antiga ganha os meses até o atual', await page.evaluate(async ([i, mk]) => { const d = await dbGet('despesas', i);
+    return d.parcelas.length === 4 && d.parcelas.some(p => p.venc === mk + '-05' && p.valor === 200 && !p.dtPag); }, [idV, mk]));
+  ok('na tela Contas do mês a conta fixa não aparece como "parcela x/N"', await page.evaluate(() => { DP_ABA = 'mes'; return true; }) && await page.evaluate(async () => { await despesasRender(); const t = document.getElementById('dp-body').innerText; return t.includes('Internet - Chácara') && !/parcela \d+\/\d+/.test(t); }));
+  await page.evaluate(i => dpForm(i), idE); await page.waitForTimeout(300);
+  ok('a edição mostra um mês por linha e o total sem repartir', await page.evaluate(() => document.querySelector('#dp-parcs thead th').innerText.toLowerCase().includes('mês') && document.getElementById('dp-np').readOnly));
+  await page.fill('#dp-pv0', '650'); await page.dispatchEvent('#dp-pv0', 'input');
+  await page.evaluate(i => dpSave(i), idE); await page.waitForTimeout(400);
+  ok('salvar a edição de um mês não mexe nos outros', await page.evaluate(async ([i, mk]) => { const d = await dbGet('despesas', i);
+    return d.parcelas[0].valor === 650 && d.parcelas.find(p => p.venc.slice(0, 7) === mk).valor === 812.35 ? true : d.parcelas; }, [idE, mk]));
+  await page.evaluate(() => { DP_ABA = 'fixas'; despesasRender(); }); await page.waitForTimeout(300);
 
   ok('nenhum erro de página', erros.length === 0 ? true : erros);
   await b.close();

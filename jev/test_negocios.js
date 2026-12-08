@@ -22,6 +22,7 @@ const ok = (t, v) => {
   const b = await chromium.launch({ args: ['--no-sandbox', '--allow-file-access-from-files'] });
   const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', e => erros.push(String(e.message)));
+  const shot_ = n => page.screenshot({ path: (process.env.SHOT_DIR || __dirname) + '/' + n });
   await page.goto('file://' + ARQ);
   await page.waitForTimeout(2500);
 
@@ -154,6 +155,29 @@ const ok = (t, v) => {
   await page.fill('#ng-np', '1'); await page.evaluate(() => negParcGerar());
   await page.evaluate(id => negSave(id, 'venda'), idCelta); await page.waitForTimeout(400);
   ok('voltar para à vista deixa 1 lançamento só', await page.evaluate(id => FIN.filter(x => x.negocioId === id).length === 1 && FIN.find(x => x.negocioId === id).valor === 12000, idCelta));
+
+  console.log('\n7) a venda de um negócio não aparece no veículo errado');
+  const vid = await page.evaluate(async () => dbAdd('veiculos', {placa:'CAM-1113', modelo:'Caminhão Mercedes 1113', tipo:'Caminhão', status:'Locado'}));
+  /* um lançamento gravado do jeito antigo: refId = id do negócio, que bate com o do caminhão */
+  await page.evaluate(async v => { await dbAdd('financeiro', {tipo:'receita', desc:'Venda: Celta 2004 — parcela 24/24', valor:500, un:'veiculos',
+    cat:'Venda de produtos', data:'2026-01-01', status:'Pago', refTipo:'negocio', refId:v, negocioId:v, parcela:24}); }, vid);
+  await page.evaluate(async () => { NEG_REFS_OK = false; await finLoad(); });
+  ok('o conserto tirou o vínculo errado', await page.evaluate(() => FIN.filter(l => l.refTipo === 'negocio').length === 0));
+  await page.evaluate(v => veicDetalhe(v), vid); await page.waitForTimeout(400);
+  ok('a ficha do caminhão não mostra mais a venda do Celta', await page.evaluate(() => !document.getElementById('mkf-body').innerText.includes('Celta')));
+  await page.evaluate(() => closeModal('mk-form'));
+  /* negócio novo vinculado ao caminhão: aparece só nele */
+  await preencher('compra', { 'ng-desc': 'Pneus do caminhão', 'ng-qtd': 2, 'ng-preco': 900, 'ng-data': '2026-12-01' });
+  await page.selectOption('#ng-un', 'veiculos'); await page.evaluate(() => negTrocarUn('veiculos')); await page.waitForTimeout(300);
+  await page.selectOption('#ng-ref', 'veiculo:' + vid);
+  await page.evaluate(() => negSave(null, 'compra')); await page.waitForTimeout(500);
+  await page.evaluate(v => veicDetalhe(v), vid); await page.waitForTimeout(400);
+  ok('compra vinculada aparece na ficha do caminhão', await page.evaluate(() => document.getElementById('mkf-body').innerText.includes('Pneus do caminhão')));
+  ok('a ficha tem botão de editar no movimento', await page.evaluate(() => document.querySelectorAll('#mkf-body button[onclick^="finEditarOrigem"]').length === 1));
+  await shot_('negocios-veiculo.png');
+  await page.evaluate(() => document.querySelector('#mkf-body button[onclick^="finEditarOrigem"]').click()); await page.waitForTimeout(500);
+  ok('editar abre o negócio de origem', await page.evaluate(() => /Compra de produtos/.test(document.getElementById('mkf-title').textContent) && val('ng-desc') === 'Pneus do caminhão' && val('ng-ref').startsWith('veiculo:')));
+  await page.evaluate(() => closeModal('mk-form'));
 
   ok('nenhum erro de página', erros.length === 0 ? true : erros);
   await b.close();
