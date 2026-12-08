@@ -911,9 +911,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.64';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.65';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
-const DB_VERSION = 12;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais
+const DB_VERSION = 13;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais · v13: projetos de obra
 const STORES = [
   'config','contas','financeiro','recorrencias','pessoas',
   'obras','etapas','orcamento','insumos','compras','estoque','equipe','apontamentos','rdo','projetos','medicoes',
@@ -922,7 +922,7 @@ const STORES = [
   'guias','lixeira','sync',
   'programas','roteiros','publicacoes','garimpos','cortes','producoes','midiateca','vigias',
   'impressoras3d','filamentos','movfilamento','orcamentos3d','produtos3d','producoes3d',
-  'negocios','despesas'
+  'negocios','despesas','obrasprojetos'
 ];
 let db = null;
 
@@ -1725,7 +1725,12 @@ let FIN_TAB = 'vis';
 let FIN_MES = '';
 let FIN_FILTRO = {un:'',cat:'',tipo:'',status:'',busca:''};
 
-async function finLoad(){ FIN = await dbGetAll('financeiro'); return FIN; }
+async function finLoad(){
+  FIN = await dbGetAll('financeiro');
+  /* uma vez por sessão: conserta lançamentos do Negócios/Despesas gravados com o vínculo errado (68_negocios.js) */
+  if(typeof negCorrigirRefs === 'function' && !NEG_REFS_OK) await negCorrigirRefs();
+  return FIN;
+}
 
 /* Lança um movimento financeiro a partir de qualquer módulo */
 async function finAdd(d){
@@ -2972,6 +2977,7 @@ async function obrasExportarRetrato(btn){
 
 /* ---------- Lista de obras ---------- */
 async function obrasRender(){
+  if(OB_TAB==='projetos'){ await obProjRender(); return; }
   const obras = await dbGetAll('obras');
   const root  = document.getElementById('obras-root');
   const resumos = {};
@@ -2990,6 +2996,7 @@ async function obrasRender(){
     <button class="btn gh" onclick="conjuntoForm()"><i class="ti ti-home-plus"></i>Conjunto de casas</button>
     <button class="btn gh" id="btn-ob-retrato" onclick="obrasExportarRetrato(this)" title="Grava as obras de verdade em workspace/retrato-jev.json, para o Gerente de Obras e a equipe lerem"><i class="ti ti-send"></i>Enviar p/ Agentes</button>
     <button class="btn" onclick="obraForm()"><i class="ti ti-plus"></i>Nova Obra</button></div>`;
+  html += await obTabsHtml();
 
   html += `<div class="kg">
     <div class="kc bl"><div class="lb"><i class="ti ti-building"></i>Obras</div><div class="vl">${obras.length}</div>
@@ -3023,7 +3030,9 @@ async function obrasRender(){
         <div class="oh"><div class="oi" style="background:${ti.cor}1A;color:${ti.cor}"><i class="ti ${ti.ic}"></i></div>
           <div style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.nome)}</b>
             <span class="tt">${esc(o.cod)} · ${esc(o.tipo)}${o.modelo?' · '+esc(o.modelo):''}</span></div>
-          <span class="st ${ST_OBRA[o.status]||'s-nt'}">${esc(o.status)}</span></div>
+          <span class="st ${ST_OBRA[o.status]||'s-nt'}">${esc(o.status)}</span>
+          <button class="btn sm gh" title="Excluir obra" style="padding:5px 7px;color:var(--red)"
+            onclick="event.stopPropagation();obraDel(${o.id})"><i class="ti ti-trash"></i></button></div>
         ${vr?`<div style="padding:0 12px 2px"><span class="st" style="background:${vr.cor}1A;color:${vr.cor}">
           <i class="ti ${vr.ic}"></i>${esc(o.variacao)}</span></div>`:''}
         <div class="ob">
@@ -3245,7 +3254,8 @@ async function obraSave(id){
 }
 
 async function obraDel(id){
-  confirmar('Excluir obra','Todos os dados vinculados (cronograma, orçamento, custos, compras, apontamentos, diários, medições e projetos) serão apagados. Deseja continuar?', async ()=>{
+  const ob = await dbGet('obras',id);
+  confirmar('Excluir obra',(ob?`<b>${esc(ob.cod)} — ${esc(ob.nome)}</b><br>`:'')+'Todos os dados vinculados (cronograma, orçamento, custos, compras, apontamentos, diários, medições e projetos) serão apagados. Deseja continuar?', async ()=>{
     for(const s of ['etapas','orcamento','compras','estoque','apontamentos','rdo','projetos','medicoes']){
       const its = await dbByObra(s,id);
       for(const it of its) await dbDel(s,it.id);
@@ -3253,6 +3263,9 @@ async function obraDel(id){
     for(const l of FIN.filter(x=>x.un==='obras' && Number(x.refId)===Number(id))) await dbDel('financeiro',l.id);
     await finLoad();
     await dbDel('obras',id);
+    /* o projeto que gerou a obra continua guardado, só perde o vínculo */
+    for(const p of (await dbGetAll('obrasprojetos')).filter(p=>Number(p.obraId)===Number(id)))
+      await dbPut('obrasprojetos',{...p, obraId:null, obs:[p.obs,'Obra gerada foi excluída em '+dbr(hoje())+'.'].filter(Boolean).join('\n')});
     if(Number(OBRA)===Number(id)) OBRA = null;
     closeModal('mk-form');
     toast('Obra excluída.','aw');
@@ -3344,6 +3357,7 @@ async function obraDetalhe(id){
     <button class="btn dk" onclick="closeModal('mk-form');setObraAtiva(${id});go('crono')"><i class="ti ti-calendar-stats"></i>Cronograma</button>
     <button class="btn pu" onclick="closeModal('mk-form');setObraAtiva(${id});go('orc')"><i class="ti ti-calculator"></i>Orçamento</button>
     <button class="btn am" onclick="printFichaObra(${id})"><i class="ti ti-printer"></i>Imprimir ficha</button>
+    <button class="btn rd" onclick="obraDel(${id})"><i class="ti ti-trash"></i>Excluir</button>
     <button class="btn" onclick="obraForm(${id})"><i class="ti ti-edit"></i>Editar</button>`;
   modal(o.nome,'ti-'+ti.ic.replace('ti-',''),b,f,'lg');
 }
@@ -6742,11 +6756,12 @@ async function imovDetalhe(id){
         <td class="r n">${moeda(c.valor)}</td><td class="c"><span class="st ${c.status==='Ativo'?'s-ok':'s-nt'}">${esc(c.status)}</span></td></tr>`).join('')}
       </tbody></table></div></div>`:''}
     <div class="card tw"><div class="hd"><i class="ti ti-history"></i>Movimentos financeiros</div><div class="bd"><table>
-      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="c">Situação</th><th class="r">Valor</th><th class="c no-print"></th></tr></thead><tbody>
       ${mov.slice(0,30).map(l=>{const st=finStatus(l);return `<tr><td class="n">${dbr(l.data)}</td><td>${esc(l.desc)}</td>
         <td class="tt">${esc(l.cat)}</td><td class="c"><span class="st ${st.c}">${st.t}</span></td>
-        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td></tr>`;}).join('')
-        || `<tr><td colspan="5" class="c tt" style="padding:20px">Nenhum movimento registrado</td></tr>`}
+        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td>
+        <td class="c no-print"><button class="ib bl" title="Editar" onclick="finEditarOrigem(${l.id})"><i class="ti ti-edit"></i></button></td></tr>`;}).join('')
+        || `<tr><td colspan="6" class="c tt" style="padding:20px">Nenhum movimento registrado</td></tr>`}
       </tbody></table></div></div>`;
   modal(i.nome,'ti-home',b,
     `<button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>
@@ -7327,10 +7342,11 @@ async function veicDetalhe(id){
         <td class="r n">${m.km?qtd(m.km,0):'—'}</td><td class="r n">${moeda(m.valor)}</td></tr>`).join('')}
       </tbody></table></div></div>`:''}
     <div class="card tw"><div class="hd"><i class="ti ti-history"></i>Movimentos financeiros</div><div class="bd"><table>
-      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="r">Valor</th></tr></thead><tbody>
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="r">Valor</th><th class="c no-print"></th></tr></thead><tbody>
       ${mov.slice(0,25).map(l=>`<tr><td class="n">${dbr(l.data)}</td><td>${esc(l.desc)}</td><td class="tt">${esc(l.cat)}</td>
-        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td></tr>`).join('')
-        || `<tr><td colspan="4" class="c tt" style="padding:20px">Nenhum movimento</td></tr>`}
+        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td>
+        <td class="c no-print"><button class="ib bl" title="Editar" onclick="finEditarOrigem(${l.id})"><i class="ti ti-edit"></i></button></td></tr>`).join('')
+        || `<tr><td colspan="5" class="c tt" style="padding:20px">Nenhum movimento</td></tr>`}
       </tbody></table></div></div>`;
   modal(v.modelo+' — '+v.placa,'ti-car',b,
     `<button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>
@@ -32138,6 +32154,7 @@ async function negForm(id, tipoNovo){
   const t = negTipo(tipo);
   const pessoas = await dbGetAll('pessoas');
   const unSel = n ? n.un : (tipo==='venda'||tipo==='compra' ? 'produtos' : 'geral');
+  const refs = await refsDaUnidade(unSel);
   const pago = n ? negPago(n) : tipo!=='empreita';   /* empreita costuma ser paga no fim */
   const cats = t.fin==='receita' ? CAT_REC : CAT_DESP;
 
@@ -32179,8 +32196,12 @@ async function negForm(id, tipoNovo){
       <div class="fg"><label>Data <span class="rq">*</span></label><input id="ng-data" type="date" value="${n?(n.data||hoje()):hoje()}"${n?'':` onchange="document.getElementById('ng-venc').value=this.value;if(num(val('ng-np'))>1)negParcGerar()"`}></div>
       <div class="fg"><label>${esc(t.pessoa)}</label><input id="ng-pessoa" list="ng-pl" value="${esc(n?n.pessoa||'':'')}">
         <datalist id="ng-pl">${pessoas.map(p=>`<option value="${esc(p.nome)}">`).join('')}</datalist></div>
-      <div class="fg"><label>Frente do negócio</label><select id="ng-un">
+      <div class="fg"><label>Frente do negócio</label><select id="ng-un" onchange="negTrocarUn(this.value)">
         ${[...UNIDADES, UN_GERAL].map(x=>`<option value="${x.id}" ${unSel===x.id?'selected':''}>${esc(x.curto)}</option>`).join('')}</select></div></div>
+    <div class="fr3"><div class="fg" style="grid-column:span 2"><label>Vinculado a</label><select id="ng-ref">
+        <option value="">— nada específico —</option>
+        ${refs.map(r=>`<option value="${r.tipo}:${r.id}" ${n&&n.refTipo===r.tipo&&Number(n.refId)===Number(r.id)?'selected':''}>${esc(r.nome)}</option>`).join('')}</select>
+      <span class="hint">Escolha o veículo, imóvel, obra ou produto deste negócio. Só ele recebe o lançamento na ficha.</span></div><div class="fg"></div></div>
     ${esp}
     <div class="fr4">
       <div class="fg"><label>Situação</label><select id="ng-status" onchange="negParcDesenhar()">
@@ -32292,7 +32313,10 @@ function negParcSoma(){
 
 /* lê o formulário e devolve o registro (sem salvar) ou {erro} */
 function negLerForm(tipo){
-  const d = {tipo, data:val('ng-data'), pessoa:val('ng-pessoa'), un:val('ng-un')||'geral',
+  const ref = val('ng-ref'); let refTipo = '', refId = null, refNome = '';
+  if(ref){ const [rt, ri] = ref.split(':'); refTipo = rt; refId = Number(ri);
+    const o = document.querySelector(`#ng-ref option[value="${ref}"]`); refNome = o ? o.textContent : ''; }
+  const d = {tipo, data:val('ng-data'), pessoa:val('ng-pessoa'), un:val('ng-un')||'geral', refTipo, refId, refNome,
              desc:val('ng-desc'), status:val('ng-status')==='Pendente'?'Pendente':'Pago',
              venc:val('ng-venc'), forma:val('ng-forma'), cat:val('ng-cat'), obs:val('ng-obs'),
              lancarFin: chk('ng-fin')};
@@ -32329,7 +32353,10 @@ function negParaFin(n){
   return {tipo:t.fin, desc, valor:negTotal(n), un:n.un||'geral', cat:n.cat||t.cat,
           data:n.data, venc:n.venc||n.data, status:n.status, dtPag:n.status==='Pago'?(n.dtPag||n.data):'',
           forma:n.forma||'', pessoa:n.pessoa||'', obs:n.obs||'',
-          refTipo:'negocio', refId:n.id, refNome:t.curto+' — '+n.desc,
+          /* refId é o id do veículo/imóvel/obra escolhido — NUNCA o id do negócio:
+             as fichas filtram por frente + refId, e o id do negócio batia com o
+             id de um veículo (a venda do Celta aparecia no caminhão) */
+          refTipo:n.refTipo||'', refId:n.refId||null, refNome:n.refNome||'',
           negocioId:n.id, origem:'Registro de negócios'};
 }
 /* um lançamento por parcela (ou um só, à vista) */
@@ -32434,6 +32461,46 @@ async function negCardHub(){
       </div></div>`;
 }
 
+/* ------------------------------------------------------------------ vínculo e conserto */
+async function negTrocarUn(un){
+  const refs = await refsDaUnidade(un);
+  const s = document.getElementById('ng-ref');
+  if(s) s.innerHTML = `<option value="">— nada específico —</option>` +
+    refs.map(r=>`<option value="${r.tipo}:${r.id}">${esc(r.nome)}</option>`).join('');
+}
+/* Até a 1.0.64 o lançamento gerado pelo Negócios (e pelas Despesas) levava o
+   id do PRÓPRIO negócio em refId. A ficha do veículo/imóvel/obra filtra por
+   frente + refId, então o negócio nº 1 caía no veículo nº 1. Este conserto
+   roda uma vez por sessão e põe em refId o vínculo certo (ou nenhum). */
+let NEG_REFS_OK = false;
+async function negCorrigirRefs(){
+  if(NEG_REFS_OK) return 0;
+  NEG_REFS_OK = true;
+  try{ return await negCorrigirRefsAgora(); }catch(e){ console.error('conserto dos vínculos', e); return 0; }
+}
+async function negCorrigirRefsAgora(){
+  await finLoad();
+  const errados = FIN.filter(l=>(l.negocioId && l.refTipo==='negocio') || (l.despesaId && l.refTipo==='despesa'));
+  if(!errados.length) return 0;
+  const negs = {}, dps = {};
+  (await dbGetAll('negocios')).forEach(n=>negs[n.id]=n);
+  (await dbGetAll('despesas')).forEach(d=>dps[d.id]=d);
+  for(const l of errados){
+    const o = l.negocioId ? negs[l.negocioId] : dps[l.despesaId];
+    await dbPut('financeiro', {...l, refTipo:(o&&o.refTipo)||'', refId:(o&&o.refId)||null, refNome:(o&&o.refNome)||''});
+  }
+  await finLoad();
+  return errados.length;
+}
+/* editar a partir de uma lista de movimentos: abre a origem (negócio ou
+   despesa) quando houver, senão o próprio lançamento do Financeiro */
+async function finEditarOrigem(lid){
+  const l = await dbGet('financeiro', lid); if(!l) return;
+  if(l.negocioId && await dbGet('negocios', l.negocioId)) return negForm(l.negocioId);
+  if(l.despesaId && typeof dpForm==='function' && await dbGet('despesas', l.despesaId)) return dpForm(l.despesaId);
+  return finLancForm(lid);
+}
+
 /* =========================================================================
    DESPESAS PESSOAIS — as contas da casa e da família
 
@@ -32476,7 +32543,7 @@ const DP_CATS = [
 ];
 const DP_FORMAS = [...FORMAS, 'Débito automático', 'Carnê'];
 
-let DP_ABA = 'mes';          // mes | todas | cat
+let DP_ABA = 'fixas';        // fixas | mes | todas | cat
 let DP_MES = '';             // '' = mês atual
 let DP_CAT = '';             // filtro de categoria
 let DP_SIT = 'todas';        // todas | aberto | pago
@@ -32541,7 +32608,8 @@ function dpBate(d){
 
 async function despesasRender(){
   const root = document.getElementById('despesas-root');
-  const todas = await dbGetAll('despesas');
+  let todas = await dbGetAll('despesas');
+  if(await dpFixasGarantir(todas)) todas = await dbGetAll('despesas');
   const mk = dpMes();
   const R = dpResumo(todas, mk);
   const u = DESPESAS;
@@ -32564,14 +32632,14 @@ async function despesasRender(){
       <div class="sb">${R.prox7N} conta(s) para pagar</div></div>
   </div>`;
 
-  const abas = [['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
+  const abas = [['fixas','Contas fixas','ti-calendar-repeat'],['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
   h += `<div class="tabs">${abas.map(a=>`<button class="tab ${DP_ABA===a[0]?'on':''}" onclick="dpFiltro('aba','${a[0]}')"><i class="ti ${a[2]}"></i>${a[1]}</button>`).join('')}</div>
   <div class="sbar">
-    ${DP_ABA!=='todas'?`<div class="fg" style="max-width:200px"><label>Mês</label>
+    ${DP_ABA!=='todas'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:200px"><label>Mês</label>
       <input type="month" id="dp-mes" value="${mk}" onchange="if(this.value)dpFiltro('mes',this.value)"></div>`:''}
     <div class="fg" style="max-width:230px"><label>Categoria</label><select id="dp-fcat" onchange="dpFiltro('cat',this.value)">
       <option value="">Todas</option>${DP_CATS.map(c=>`<option value="${c.id}" ${DP_CAT===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
-    ${DP_ABA!=='cat'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
+    ${DP_ABA!=='cat'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
       <option value="todas" ${DP_SIT==='todas'?'selected':''}>Todas</option>
       <option value="aberto" ${DP_SIT==='aberto'?'selected':''}>Em aberto</option>
       <option value="pago" ${DP_SIT==='pago'?'selected':''}>Pagas</option></select></div>
@@ -32591,7 +32659,8 @@ async function despesasRender(){
     return;
   }
   const lista = todas.filter(dpBate);
-  if(DP_ABA==='mes') body.innerHTML = dpHTMLMes(lista, mk);
+  if(DP_ABA==='fixas') body.innerHTML = dpHTMLFixas(lista, todas, mk);
+  else if(DP_ABA==='mes') body.innerHTML = dpHTMLMes(lista, mk);
   else if(DP_ABA==='todas') body.innerHTML = dpHTMLTodas(lista);
   else body.innerHTML = dpHTMLCat(lista, mk);
 }
@@ -32600,7 +32669,7 @@ function dpLinhaItem(x){
   const c = dpCat(x.d.cat), s = dpSituacao(x);
   return `<tr style="cursor:pointer" onclick="dpForm(${x.d.id})">
     <td class="c n">${dbr(x.venc)}</td>
-    <td><b>${esc(x.d.desc)}</b>${x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:''}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
+    <td><b>${esc(x.d.desc)}</b>${x.d.fixa?' <span class="st s-pu">todo mês</span>':(x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:'')}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
     <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
     <td>${esc(x.d.credor||'—')}</td>
     <td class="c"><span class="st ${s.c}">${esc(s.t)}</span></td>
@@ -32645,11 +32714,11 @@ function dpHTMLTodas(lista){
         <td><b>${esc(d.desc)}</b>${d.fixa?' <span class="st s-pu">todo mês</span>':''}</td>
         <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
         <td>${esc(d.credor||'—')}</td>
-        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto')}</span></td>
+        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${d.fixa?`${pg} de ${N} meses pagos`:(N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto'))}</span></td>
         <td class="r n">${moeda(dpTotal(d))}</td>
         <td class="r n"><b style="color:${dpAberto(d)?'var(--red)':'var(--green)'}">${moeda(dpAberto(d))}</b></td>
         <td class="c no-print" onclick="event.stopPropagation()">
-          <button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>
+          ${d.fixa?'':`<button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>`}
           <button class="ib bl" title="Editar" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="5">${sel.length} despesa(s)</td><td class="r n">${moeda(tot)}</td>
       <td class="r n"><b>${moeda(ab)}</b></td><td class="no-print"></td></tr></tfoot></table></div></div>`;
@@ -32669,6 +32738,206 @@ function dpHTMLCat(lista, mk){
       <td><div style="height:9px;border-radius:6px;background:var(--bg3);overflow:hidden"><div style="height:100%;width:${(x.v/tot*100).toFixed(1)}%;background:${DESPESAS.cor}"></div></div></td>
       <td class="r n">${moeda(x.pg)}</td><td class="r n"><b>${moeda(x.v)}</b></td><td class="r n">${(x.v/tot*100).toFixed(0)}%</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="3">Total de ${esc(dmesL(mk))}</td><td class="r n"><b>${moeda(tot)}</b></td><td></td></tr></tfoot></table></div></div>`;
+}
+
+/* ------------------------------------------------------------------ CONTAS FIXAS
+   Conta fixa = uma despesa só (d.fixa, d.dia) em que cada parcela é um mês.
+   Energia, água, aluguel, internet, mercado… Uma linha por conta; o valor de
+   cada mês pode mudar (consumo) e o pagamento se marca com um clique. Ao
+   pagar, o mês seguinte já fica criado com o mesmo valor, para ajustar
+   quando a conta chegar. */
+let DP_FMES = '';                         // mês aberto na aba Contas fixas
+const DP_NAO_FIXA = ['cartao','financ','emprestimo','negociacao','impostos'];
+function dpFMes(){ return DP_FMES || mesAtual(); }
+function dpMk(mk, n){ return addMeses(mk+'-01', n).slice(0,7); }
+function dpVencNoMes(mk, dia){
+  const [y,m] = mk.split('-').map(Number);
+  const ult = new Date(y, m, 0).getDate();
+  return `${mk}-${String(Math.min(Math.max(1, Number(dia)||10), ult)).padStart(2,'0')}`;
+}
+function dpFixaDia(d){
+  if(d.dia) return Number(d.dia);
+  const ps = (d.parcelas||[]).filter(p=>p.venc);
+  return ps.length ? Number(String(ps[ps.length-1].venc).slice(8,10)) : 10;
+}
+function dpFixaIdx(d, mk){ return (d.parcelas||[]).findIndex(p=>String(p.venc||'').slice(0,7)===mk); }
+/* valor sugerido para um mês que ainda não existe: o do último mês antes dele */
+function dpFixaValorBase(d, mk){
+  const ant = (d.parcelas||[]).filter(p=>p.venc && String(p.venc).slice(0,7) <= mk)
+              .sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+  const ref = ant.length ? ant[ant.length-1] : (d.parcelas||[])[0];
+  return ref ? num(ref.valor) : 0;
+}
+/* garante a parcela do mês (cria com o valor do mês anterior); devolve a cópia das parcelas e o índice */
+function dpFixaComMes(d, mk){
+  const parcelas = (d.parcelas||[]).map(p=>({...p}));
+  let i = parcelas.findIndex(p=>String(p.venc||'').slice(0,7)===mk);
+  if(i < 0){
+    parcelas.push({valor:dpFixaValorBase(d, mk), venc:dpVencNoMes(mk, dpFixaDia(d)), dtPag:'', obs:''});
+    parcelas.sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    i = parcelas.findIndex(p=>String(p.venc||'').slice(0,7)===mk);
+  }
+  return {parcelas, i};
+}
+/* toda conta fixa tem o mês atual criado (do último mês dela até hoje) */
+async function dpFixasGarantir(todas){
+  const mk = mesAtual(); let mudou = false;
+  for(const d of todas){
+    if(!d.fixa || !(d.parcelas||[]).length) continue;
+    const ult = d.parcelas.map(p=>String(p.venc||'').slice(0,7)).filter(Boolean).sort().pop();
+    if(!ult || ult >= mk) continue;
+    let reg = d, m = dpMk(ult, 1), guarda = 0;
+    while(m <= mk && guarda++ < 24){ reg = {...reg, parcelas:dpFixaComMes(reg, m).parcelas}; m = dpMk(m, 1); }
+    await dbPut('despesas', reg);
+    try{ await dpSincFin(reg); }catch(e){ console.error(e); }
+    mudou = true;
+  }
+  return mudou;
+}
+async function dpFixaGravar(reg, msg){
+  await dbPut('despesas', reg);
+  try{ await dpSincFin(reg); }catch(e){ console.error('conta fixa → financeiro', e); }
+  if(msg) toast(msg);
+  despesasRender();
+}
+async function dpFixaValor(id, mk, v){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const {parcelas, i} = dpFixaComMes(d, mk);
+  parcelas[i].valor = Math.round(num(v)*100)/100;
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: ${dmesL(mk)} = ${moeda(parcelas[i].valor)}`);
+}
+async function dpFixaPagar(id, mk){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const inp = document.getElementById('dpf-v'+id);
+  let {parcelas, i} = dpFixaComMes(d, mk);
+  if(inp && inp.value !== '') parcelas[i].valor = Math.round(num(inp.value)*100)/100;
+  parcelas[i].dtPag = hoje();
+  const prox = dpMk(mk, 1);
+  const reg = {...d, parcelas};
+  reg.parcelas = dpFixaComMes(reg, prox).parcelas;          // o mês seguinte já fica criado
+  await dpFixaGravar(reg, `${d.desc}: ${dmesL(mk)} paga.`);
+}
+async function dpFixaDesfazer(id, mk){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const i = dpFixaIdx(d, mk); if(i < 0) return;
+  const parcelas = d.parcelas.map(p=>({...p})); parcelas[i].dtPag = '';
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: ${dmesL(mk)} voltou para em aberto.`);
+}
+function dpFixaMesIr(n){ DP_FMES = n ? dpMk(dpFMes(), n) : ''; despesasRender(); }
+
+/* selo de um mês de uma conta fixa */
+function dpFixaSelo(p, mk){
+  if(!p) return {t:'—', c:'s-nt', k:'sem'};
+  return dpSituacao({venc:p.venc, dtPag:p.dtPag, obs:p.obs});
+}
+function dpHTMLFixas(lista, todas, mk0){
+  const mk = dpFMes();
+  const fixas = lista.filter(d=>d.fixa).sort((a,b)=>dpFixaDia(a)-dpFixaDia(b) || String(a.desc).localeCompare(String(b.desc)));
+  const cand = dpFixaCandidatas(todas);
+  const aviso = cand.length ? `<div class="al ai" style="margin-bottom:14px;display:flex;align-items:center;gap:10px">
+      <i class="ti ti-transform"></i><div style="flex:1">${cand.length} despesa(s) lançada(s) como avulsa(s) parece(m) conta de todo mês
+      (${cand.slice(0,4).map(g=>esc(g[0].desc)).join(', ')}${cand.length>4?'…':''}).</div>
+      <button class="btn pu sm" onclick="dpFixaConverterForm()"><i class="ti ti-calendar-repeat"></i>Transformar em contas fixas</button></div>` : '';
+  if(!fixas.length) return aviso + `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-calendar-repeat"></i>
+      <b>Nenhuma conta fixa ainda</b>Contas de todo mês (energia, água, aluguel, internet, mercado) ficam aqui numa linha só:
+      você ajusta o valor do mês e marca como paga com um clique.
+      <div class="brow" style="justify-content:center;margin-top:14px">
+      ${cand.length?`<button class="btn pu" onclick="dpFixaConverterForm()"><i class="ti ti-transform"></i>Transformar as que já lancei</button>`:''}
+      <button class="btn ${cand.length?'gh':'pu'}" onclick="dpForm(null,{fixa:true,cat:'energia',parcelas:[{valor:0,venc:hoje(),dtPag:'',obs:''}]})"><i class="ti ti-plus"></i>Nova conta fixa</button></div></div></div></div>`;
+
+  const meses = [-4,-3,-2,-1].map(n=>dpMk(mk, n));
+  let tot = 0, pago = 0, nPago = 0;
+  const linhas = fixas.map(d=>{
+    const i = dpFixaIdx(d, mk), p = i>=0 ? d.parcelas[i] : null;
+    const valor = p ? num(p.valor) : dpFixaValorBase(d, mk);
+    const s = p ? dpFixaSelo(p, mk) : {t:'A lançar', c:'s-nt', k:'sem'};
+    tot += valor; if(p && p.dtPag){ pago += valor; nPago++; }
+    const c = dpCat(d.cat);
+    const hist = meses.map(m=>{ const j = dpFixaIdx(d, m), q = j>=0 ? d.parcelas[j] : null;
+      if(!q) return `<td class="c dpf-h"><span class="tt">—</span></td>`;
+      const sq = dpFixaSelo(q, m);
+      return `<td class="c dpf-h" title="${esc(dmesL(m))}: ${esc(sq.t)}" style="cursor:pointer" onclick="DP_FMES='${m}';despesasRender()">
+        <span class="n" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--text2)')}">${moeda(q.valor)}</span><br>
+        <i class="ti ${q.dtPag?'ti-circle-check':(sq.k==='atrasado'?'ti-alert-triangle':'ti-clock')}" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--amber)')}"></i></td>`; }).join('');
+    return `<tr id="dpf-l${d.id}" style="${p&&p.dtPag?'background:var(--green-bg)':''}">
+      <td><span style="display:inline-flex;align-items:center;gap:8px"><i class="ti ${c.ic}" style="font-size:18px;color:${DESPESAS.cor}"></i>
+        <span><b>${esc(d.desc)}</b><br><span class="tt">${esc(d.credor||c.nome)} · vence dia ${dpFixaDia(d)}</span></span></span></td>
+      ${hist}
+      <td class="r"><input id="dpf-v${d.id}" type="number" step="0.01" min="0" value="${valor}" ${p&&p.dtPag?'disabled':''}
+        style="width:120px;text-align:right;font-weight:700;padding:7px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);font-size:14px;background:${p&&p.dtPag?'var(--bg3)':'#fff'}" title="Valor de ${esc(dmesL(mk))}"
+        onchange="dpFixaValor(${d.id},'${mk}',this.value)"></td>
+      <td class="c"><span class="st ${s.c}">${esc(s.t)}</span>${p&&p.obs?`<br><span class="tt">${esc(p.obs)}</span>`:''}</td>
+      <td class="c no-print" style="white-space:nowrap">
+        ${p&&p.dtPag
+          ? `<button class="btn gh sm" title="Desmarcar o pagamento" onclick="dpFixaDesfazer(${d.id},'${mk}')"><i class="ti ti-arrow-back-up"></i>Desfazer</button>`
+          : `<button class="btn gn sm" title="Marcar ${esc(dmesL(mk))} como paga hoje" onclick="dpFixaPagar(${d.id},'${mk}')"><i class="ti ti-circle-check"></i>Pagar</button>`}
+        <button class="ib bl" title="Editar a conta e os meses" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`;
+  }).join('');
+  tot = Math.round(tot*100)/100; pago = Math.round(pago*100)/100;
+  const pct = tot ? Math.round(pago/tot*100) : 0;
+  return aviso + `<div class="card" style="margin-bottom:14px"><div class="bd" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <button class="ib" title="Mês anterior" onclick="dpFixaMesIr(-1)"><i class="ti ti-chevron-left"></i></button>
+      <div style="min-width:170px;text-align:center"><div style="font-size:18px;font-weight:800">${esc(dmesL(mk))}</div>
+        ${mk!==mesAtual()?`<a href="#" class="tt" onclick="event.preventDefault();dpFixaMesIr(0)">voltar para o mês atual</a>`:'<span class="tt">mês atual</span>'}</div>
+      <button class="ib" title="Próximo mês" onclick="dpFixaMesIr(1)"><i class="ti ti-chevron-right"></i></button>
+      <div style="flex:1;min-width:220px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">
+          <span id="dpf-cont"><b>${nPago} de ${fixas.length}</b> pagas</span><span><b style="color:var(--green)">${moeda(pago)}</b> de ${moeda(tot)}</span></div>
+        <div style="height:10px;border-radius:6px;background:var(--bg3);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div></div>
+      <div style="text-align:right"><div class="tt">Falta pagar</div><div style="font-size:18px;font-weight:800;color:${tot-pago>0.009?'var(--red)':'var(--green)'}">${moeda(tot-pago)}</div></div>
+      <button class="btn gh sm" onclick="dpForm(null,{fixa:true,cat:'energia',parcelas:[{valor:0,venc:dpVencNoMes('${mk}',10),dtPag:'',obs:''}]})"><i class="ti ti-plus"></i>Nova conta fixa</button>
+    </div></div>
+    <div class="card tw"><div class="bd"><table id="dpf-tab">
+      <thead><tr><th>Conta</th>${meses.map(m=>`<th class="c dpf-h">${esc(dmes(m+'-01'))}</th>`).join('')}
+        <th class="r">${esc(dmes(mk+'-01'))} · valor</th><th class="c">Situação</th><th class="c no-print"></th></tr></thead>
+      <tbody>${linhas}</tbody>
+      <tfoot><tr><td>${fixas.length} conta(s) fixa(s)</td><td colspan="4" class="tt">Clique num mês antigo para abrir.</td>
+        <td class="r n"><b>${moeda(tot)}</b></td><td colspan="2"></td></tr></tfoot></table></div></div>`;
+}
+
+/* despesas avulsas que parecem de todo mês, agrupadas por nome (a mesma conta lançada em meses diferentes vira uma só) */
+function dpFixaCandidatas(todas){
+  const grupos = {};
+  todas.filter(d=>!d.fixa && (d.parcelas||[]).length===1 && !DP_NAO_FIXA.includes(d.cat)).forEach(d=>{
+    const k = (d.cat||'')+'|'+String(d.desc||'').trim().toLowerCase();
+    (grupos[k] = grupos[k] || []).push(d);
+  });
+  return Object.values(grupos).filter(g=>new Set(g.map(d=>String(d.parcelas[0].venc||'').slice(0,7))).size===g.length);
+}
+async function dpFixaConverterForm(){
+  const cand = dpFixaCandidatas(await dbGetAll('despesas'));
+  if(!cand.length){ toast('Nenhuma despesa avulsa para transformar.','aw'); return; }
+  const b = `<p class="tt" style="margin-top:0">Cada conta marcada passa para "Contas fixas": fica numa linha só, com um mês por pagamento.
+    Os valores e pagamentos que já existem continuam iguais. Lançamentos da mesma conta em meses diferentes viram uma conta só.</p>
+    <div class="card tw"><div class="bd"><table><thead><tr><th class="c"></th><th>Conta</th><th>Categoria</th><th class="c">Meses</th><th class="r">Último valor</th></tr></thead><tbody>
+    ${cand.map((g,k)=>`<tr><td class="c"><input type="checkbox" id="dpc-${k}" checked style="width:16px;height:16px"></td>
+      <td><b>${esc(g[0].desc)}</b><br><span class="tt">${esc(g[0].credor||'')}</span></td><td>${esc(dpCat(g[0].cat).nome)}</td>
+      <td class="c">${g.map(d=>esc(dmes(d.parcelas[0].venc))).join(', ')}</td>
+      <td class="r n">${moeda(g.map(d=>d.parcelas[0]).sort((a,b)=>String(a.venc).localeCompare(String(b.venc))).pop().valor)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  modal('Transformar em contas fixas', 'ti-calendar-repeat', b,
+    `<button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
+     <button class="btn pu" onclick="dpFixaConverter()"><i class="ti ti-check"></i>Transformar</button>`, 'lg');
+}
+async function dpFixaConverter(){
+  const cand = dpFixaCandidatas(await dbGetAll('despesas'));
+  let n = 0;
+  for(let k=0;k<cand.length;k++){
+    const e = document.getElementById('dpc-'+k); if(e && !e.checked) continue;
+    const g = cand[k].slice().sort((a,b)=>String(a.parcelas[0].venc).localeCompare(String(b.parcelas[0].venc)));
+    const base = g[g.length-1];
+    const parcelas = g.map(d=>({...d.parcelas[0]})).sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    const reg = {...base, fixa:true, dia:Number(String(base.parcelas[0].venc||'').slice(8,10))||10, parcelas,
+                 lancarFin:g.some(d=>d.lancarFin)};
+    for(const d of g) if(d.id !== base.id){ await finLoad(); await finDelPor('despesaId', d.id); await dbDel('despesas', d.id); }
+    await dbPut('despesas', reg);
+    try{ await dpSincFin(reg); }catch(err){ console.error(err); }
+    n++;
+  }
+  closeModal('mk-form');
+  DP_ABA = 'fixas';
+  toast(`${n} conta(s) agora são fixas.`);
+  despesasRender();
 }
 
 /* ------------------------------------------------------------------ cadastro / edição */
@@ -32696,8 +32965,8 @@ async function dpForm(id, pre){
     <div id="dp-parcs"></div>
     <div class="fg"><label>Observações</label><input id="dp-obs" value="${esc(d?d.obs||'':'')}" placeholder="Ex.: acordo feito por telefone, protocolo 123"></div>
     <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:6px">
-      <input type="checkbox" id="dp-fixa" style="margin-top:3px;width:16px;height:16px" ${d&&d.fixa?'checked':''}>
-      <span><b>Conta fixa (todo mês)</b><br><span class="tt">Ganha o selo "todo mês" na lista. O botão de repetir (↻) lança de novo no mês seguinte com um clique.</span></span></label>
+      <input type="checkbox" id="dp-fixa" style="margin-top:3px;width:16px;height:16px" ${d&&d.fixa?'checked':''} onchange="dpParcDesenhar()">
+      <span><b>Conta fixa (todo mês)</b><br><span class="tt">Vai para a aba "Contas fixas": uma linha por conta, o valor de cada mês pode mudar e o pagamento se marca com um clique. O mês seguinte já fica criado.</span></span></label>
     <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:6px">
       <input type="checkbox" id="dp-fin" style="margin-top:3px;width:16px;height:16px" ${d&&d.lancarFin?'checked':''}>
       <span><b>Lançar também no Financeiro da empresa</b><br><span class="tt">Deixe desmarcado para conta só de casa. Marcado, cada parcela vira uma despesa no Financeiro (Geral · Pró-labore e retiradas).</span></span></label>
@@ -32736,15 +33005,22 @@ function dpParcSoma(){
   el.textContent = moeda(soma);
   el.style.color = Math.abs(soma - num(val('dp-valor'))) > 0.009 ? 'var(--red)' : '';
 }
+/* conta fixa com vários meses: o total é a soma dos meses (não reparte) */
+function dpFixaTotalForm(){
+  if(!chk('dp-fixa') || DP_PARC.length < 2) return;
+  const e = document.getElementById('dp-valor'); if(e) e.value = Math.round(DP_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
+}
 function dpParcDesenhar(){
   const box = document.getElementById('dp-parcs'); if(!box) return;
   const N = DP_PARC.length;
+  const fixa = chk('dp-fixa');
+  ['dp-np','dp-valor','dp-venc1'].forEach(k=>{ const e = document.getElementById(k); if(e) e.readOnly = fixa && N>1; });
   box.innerHTML = `<div class="card tw" style="margin:4px 0 10px"><div class="bd"><table>
-    <thead><tr><th class="c">${N>1?'Parcela':'Pagamento'}</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
+    <thead><tr><th class="c">${fixa?'Mês':(N>1?'Parcela':'Pagamento')}</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
       <th class="c">Data do pagamento</th><th>Observação</th><th class="c">Situação</th></tr></thead><tbody>
     ${DP_PARC.map((p,i)=>`<tr>
-      <td class="c n"><b>${N>1?`${i+1}/${N}`:'à vista'}</b></td>
-      <td class="r"><input id="dp-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:120px;text-align:right" oninput="dpParcLer();dpParcSoma()"></td>
+      <td class="c n"><b>${fixa&&p.venc?esc(dmes(p.venc)):(N>1?`${i+1}/${N}`:'à vista')}</b></td>
+      <td class="r"><input id="dp-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:120px;text-align:right" oninput="dpParcLer();dpFixaTotalForm();dpParcSoma()"></td>
       <td class="c"><input id="dp-pd${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.venc||'')}" onchange="dpParcLer()"></td>
       <td class="c"><div style="display:flex;gap:6px;justify-content:center;align-items:center">
         <input id="dp-pp${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.dtPag||'')}" oninput="dpParcLer();dpParcSelo(${i})" onchange="dpParcLer();dpParcSelo(${i})">
@@ -32770,6 +33046,10 @@ function dpLerForm(){
   const ruim = [...document.querySelectorAll('[id^="dp-pp"],[id^="dp-pd"],#dp-data,#dp-venc1')].find(e=>e.value && !negDataOk(e.value));
   if(ruim) return {erro:'Tem uma data com o ano incompleto. Confira as datas antes de salvar.'};
   d.parcelas = DP_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||'', obs:p.obs||''}));
+  if(d.fixa){
+    d.parcelas.sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    d.dia = Number(String(d.parcelas[d.parcelas.length-1].venc).slice(8,10)) || 10;
+  }
   return d;
 }
 
@@ -32777,10 +33057,10 @@ function dpLerForm(){
 function dpParaFin(d){
   const N = d.parcelas.length;
   return d.parcelas.map((p,i)=>({tipo:'despesa', un:'geral', cat:'Pró-labore e retiradas',
-    desc:`Despesa pessoal: ${d.desc}${N>1?` — parcela ${i+1}/${N}`:''}`, valor:num(p.valor),
+    desc:`Despesa pessoal: ${d.desc}${d.fixa&&p.venc?` — ${dmes(p.venc)}`:(N>1?` — parcela ${i+1}/${N}`:'')}`, valor:num(p.valor),
     data:p.venc||d.data, venc:p.venc||d.data, status:p.dtPag?'Pago':'Pendente', dtPag:p.dtPag||'',
     forma:d.forma||'', pessoa:d.credor||'', obs:[d.obs,p.obs].filter(Boolean).join(' · '),
-    refTipo:'despesa', refId:d.id, refNome:'Despesa pessoal — '+d.desc,
+    refTipo:'', refId:null, refNome:'Despesa pessoal — '+d.desc,
     despesaId:d.id, parcela:i+1, origem:'Despesas pessoais'}));
 }
 async function dpSincFin(d){
@@ -32855,6 +33135,228 @@ async function dpCardHub(){
             <div class="res" style="color:${R.atrasadoN?'var(--red)':'var(--green)'}">${moedaK(R.atrasado)}</div></div>
           <div class="go">Abrir <i class="ti ti-arrow-right"></i></div></div>
       </div></div>`;
+}
+/* =========================================================================
+   OBRAS — aba "Projetos"
+   Um projeto é a obra antes de existir: proposta, estudo, orçamento para o
+   cliente. Enquanto não é autorizado ele não entra na carteira de obras,
+   não pesa nos totais nem aparece no seletor de obra ativa.
+   Ao AUTORIZAR, o sistema cria a obra sozinho (com cronograma e orçamento
+   estimado, igual a "Nova Obra") e o projeto fica marcado com o id dela.
+   Tabela: 'obrasprojetos' (DB v13).
+   ========================================================================= */
+let OB_TAB = 'obras';        // 'obras' | 'projetos'
+let OBP_FILTRO = 'abertos';  // 'abertos' | 'autorizados' | 'recusados' | 'todos'
+
+const ST_PROJ = {
+  'Em elaboração':'s-nt',
+  'Aguardando autorização':'s-wn',
+  'Autorizado':'s-ok',
+  'Recusado':'s-nt'
+};
+
+function obTab(t){ OB_TAB = t; obrasRender(); }
+
+async function obTabsHtml(){
+  let pend = 0;
+  try{ pend = (await dbGetAll('obrasprojetos')).filter(p=>p.status!=='Autorizado'&&p.status!=='Recusado').length; }catch(e){}
+  return `<div class="tabs">
+    <button class="tab ${OB_TAB==='obras'?'on':''}" onclick="obTab('obras')"><i class="ti ti-building-community"></i>Obras</button>
+    <button class="tab ${OB_TAB==='projetos'?'on':''}" onclick="obTab('projetos')"><i class="ti ti-clipboard-list"></i>Projetos${pend?` (${pend})`:''}</button>
+  </div>`;
+}
+
+function obpFiltro(f){ OBP_FILTRO = f; obProjRender(); }
+
+async function obProjRender(){
+  const root = document.getElementById('obras-root');
+  const todos = await dbGetAll('obrasprojetos');
+  const abertos = todos.filter(p=>p.status!=='Autorizado'&&p.status!=='Recusado');
+  const aut = todos.filter(p=>p.status==='Autorizado');
+  const rec = todos.filter(p=>p.status==='Recusado');
+  const lista = OBP_FILTRO==='abertos'?abertos:OBP_FILTRO==='autorizados'?aut:OBP_FILTRO==='recusados'?rec:todos;
+  const totAbertos = abertos.reduce((s,p)=>s+num(p.valor),0);
+
+  let h = `<div class="ph"><div class="ic"><i class="ti ti-clipboard-list"></i></div>
+    <div><h1>Obras</h1><p>Projetos e propostas — ao autorizar, o projeto vira obra sozinho</p></div>
+    <div class="sp"></div>
+    <button class="btn" onclick="obpForm()"><i class="ti ti-plus"></i>Novo projeto</button></div>`;
+  h += await obTabsHtml();
+
+  h += `<div class="kg">
+    <div class="kc am"><div class="lb"><i class="ti ti-hourglass"></i>Em aberto</div><div class="vl">${abertos.length}</div>
+      <div class="sb">${abertos.filter(p=>p.status==='Aguardando autorização').length} aguardando autorização</div></div>
+    <div class="kc bl"><div class="lb"><i class="ti ti-cash"></i>Valor em aberto</div><div class="vl">${moedaK(totAbertos)}</div><div class="sb">soma dos projetos não decididos</div></div>
+    <div class="kc gn"><div class="lb"><i class="ti ti-circle-check"></i>Autorizados</div><div class="vl">${aut.length}</div><div class="sb">já viraram obra</div></div>
+    <div class="kc rd"><div class="lb"><i class="ti ti-ban"></i>Recusados</div><div class="vl">${rec.length}</div><div class="sb">guardados para consulta</div></div>
+  </div>`;
+
+  const chips = [['abertos','Em aberto',abertos.length],['autorizados','Autorizados',aut.length],['recusados','Recusados',rec.length],['todos','Todos',todos.length]];
+  h += `<div class="brow" style="margin-bottom:12px">${chips.map(c=>
+    `<button class="btn sm ${OBP_FILTRO===c[0]?'':'gh'}" onclick="obpFiltro('${c[0]}')">${c[1]} (${c[2]})</button>`).join('')}</div>`;
+
+  if(!lista.length){
+    h += `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-clipboard-list"></i>
+      <b>${todos.length?'Nada neste filtro':'Nenhum projeto cadastrado'}</b>
+      Cadastre aqui a obra que ainda está em proposta ou em estudo. Quando o cliente fechar, clique em
+      <b>Autorizar</b> e ela passa para a aba Obras já com cronograma e orçamento.
+      <div class="brow" style="justify-content:center;margin-top:14px"><button class="btn" onclick="obpForm()"><i class="ti ti-plus"></i>Novo projeto</button></div></div></div></div>`;
+  }else{
+    h += `<div class="mgrid">${lista.sort((a,b)=>Number(b.id)-Number(a.id)).map(obpCartao).join('')}</div>`;
+  }
+  root.innerHTML = h;
+}
+
+function obpCartao(p){
+  const ti = tipoInfo(p.tipo);
+  const aberto = p.status!=='Autorizado' && p.status!=='Recusado';
+  return `<div class="ocard" onclick="obpForm(${p.id})">
+    <div class="oh"><div class="oi" style="background:${ti.cor}1A;color:${ti.cor}"><i class="ti ${ti.ic}"></i></div>
+      <div style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.nome)}</b>
+        <span class="tt">${esc(p.cod||'')} · ${esc(p.tipo||'')}</span></div>
+      <span class="st ${ST_PROJ[p.status]||'s-nt'}">${esc(p.status)}</span></div>
+    <div class="ob">
+      <div class="row"><span>Cliente</span><b>${esc((p.cliente||'—').slice(0,22))}</b></div>
+      <div class="row"><span>Área</span><b>${qtd(p.area,0)} m²</b></div>
+      <div class="row"><span>Valor</span><b>${moedaK(p.valor)}</b></div>
+      <div class="row"><span>Início previsto</span><b>${dbr(p.dtInicio)}</b></div>
+      ${p.status==='Autorizado'?`<div class="row"><span>Autorizado em</span><b>${dbr(p.dtAutorizado)}</b></div>`:''}
+      <div class="brow" style="margin-top:10px;justify-content:flex-end" onclick="event.stopPropagation()">
+        ${aberto?`<button class="btn sm gn" onclick="obpAutorizar(${p.id})"><i class="ti ti-circle-check"></i>Autorizar</button>`:''}
+        ${p.status==='Autorizado'&&p.obraId?`<button class="btn sm gh" onclick="obpVerObra(${p.obraId})"><i class="ti ti-arrow-right"></i>Ver obra</button>`:''}
+        <button class="btn sm rd" title="Excluir projeto" onclick="obpDel(${p.id})"><i class="ti ti-trash"></i></button>
+      </div>
+    </div></div>`;
+}
+
+async function obpProxCod(){
+  const ps = await dbGetAll('obrasprojetos');
+  return 'PJ-' + String(ps.reduce((m,x)=>Math.max(m,parseInt(String(x.cod||'').replace(/\D/g,''))||0),0)+1).padStart(3,'0');
+}
+
+async function obpForm(id){
+  const p = id ? await dbGet('obrasprojetos',id) : null;
+  const cod = p ? p.cod : await obpProxCod();
+  const travado = p && p.status==='Autorizado';
+  const b = `
+   ${travado?`<div class="al ai"><i class="ti ti-circle-check"></i><div>Projeto autorizado em ${dbr(p.dtAutorizado)}${p.obraId?' — a obra já foi criada na aba Obras. Mudanças aqui não alteram a obra.':'.'}</div></div>`:''}
+   <div class="fr3">
+     <div class="fg"><label>Código</label><input id="pj-cod" value="${esc(cod)}" readonly></div>
+     <div class="fg" style="grid-column:span 2"><label>Nome do projeto <span class="rq">*</span></label>
+       <input id="pj-nome" placeholder="Ex.: Residência Silva — Jardim Itália" value="${esc(p?p.nome:'')}"></div>
+   </div>
+   <div class="fr3">
+     <div class="fg"><label>Tipo <span class="rq">*</span></label><select id="pj-tipo">
+       ${TIPOS_OBRA.map(t=>`<option ${p&&p.tipo===t.v?'selected':''}>${t.v}</option>`).join('')}</select></div>
+     <div class="fg"><label>Situação</label><select id="pj-status">
+       ${Object.keys(ST_PROJ).filter(s=>s!=='Autorizado'||travado).map(s=>`<option ${p&&p.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+     <div class="fg"><label>Responsável técnico</label><input id="pj-resp" value="${esc(p?p.respTec:(CFG.respTec||''))}"></div>
+   </div>
+   <div class="fr3">
+     <div class="fg"><label>Cliente / Proprietário</label><input id="pj-cli" value="${esc(p?p.cliente:'')}"></div>
+     <div class="fg"><label>Telefone</label><input id="pj-tel" value="${esc(p?p.telefone:'')}" placeholder="(00) 00000-0000"></div>
+     <div class="fg"><label>Cidade / UF</label><input id="pj-cid" value="${esc(p?p.cidade:'')}"></div>
+   </div>
+   <div class="fg"><label>Endereço</label><input id="pj-end" value="${esc(p?p.endereco:'')}" placeholder="Rua, nº, bairro / lote e quadra"></div>
+   <div class="fr4">
+     <div class="fg"><label>Área construída (m²) <span class="rq">*</span></label><input id="pj-area" type="number" step="0.01" value="${p?p.area:''}"></div>
+     <div class="fg"><label>Área do terreno (m²)</label><input id="pj-terreno" type="number" step="0.01" value="${p?(p.terreno||''):''}"></div>
+     <div class="fg"><label>Pavimentos</label><input id="pj-pav" type="number" min="1" value="${p?(p.pavimentos||1):1}"></div>
+     <div class="fg"><label>Valor (R$)</label><input id="pj-valor" type="number" step="0.01" value="${p?(p.valor||''):''}"></div>
+   </div>
+   <div class="fr3">
+     <div class="fg"><label>Início previsto</label><input id="pj-ini" type="date" value="${p?p.dtInicio:addDias(hoje(),30)}"></div>
+     <div class="fg"><label>Prazo da obra (dias)</label><input id="pj-prazo" type="number" min="15" value="${p?(p.prazo||270):270}"></div>
+     <div class="fg"><label>Conjunto (opcional)</label><input id="pj-conj" value="${esc(p?(p.conjunto||''):'')}" placeholder="Vazio = obra avulsa"></div>
+   </div>
+   <div class="fg"><label>Observações</label><textarea id="pj-obs" placeholder="Escopo, condições combinadas, o que falta para o cliente decidir...">${esc(p?p.obs:'')}</textarea></div>
+   <div id="pj-err"></div>`;
+  const aberto = !p || (p.status!=='Autorizado' && p.status!=='Recusado');
+  const f = `<button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
+    ${id?`<button class="btn rd" onclick="obpDel(${id})"><i class="ti ti-trash"></i>Excluir</button>`:''}
+    <button class="btn" onclick="obpSave(${id||'null'})"><i class="ti ti-device-floppy"></i>Salvar</button>
+    ${aberto?`<button class="btn gn" onclick="obpSave(${id||'null'},true)"><i class="ti ti-circle-check"></i>Salvar e autorizar</button>`:''}`;
+  modal(id?'Projeto '+cod:'Novo projeto','ti-clipboard-list',b,f);
+}
+
+async function obpSave(id, autorizar){
+  const err = document.getElementById('pj-err');
+  const nome = val('pj-nome'), area = num(val('pj-area'));
+  if(!nome){ err.innerHTML = `<div class="al ae"><i class="ti ti-alert-circle"></i>Informe o nome do projeto.</div>`; return; }
+  if(area<=0){ err.innerHTML = `<div class="al ae"><i class="ti ti-alert-circle"></i>Informe a área construída em m² (o orçamento da obra sai dela).</div>`; return; }
+  const dados = {
+    cod:val('pj-cod'), nome, tipo:val('pj-tipo'), status:val('pj-status')||'Em elaboração', respTec:val('pj-resp'),
+    cliente:val('pj-cli'), telefone:val('pj-tel'), cidade:val('pj-cid'), endereco:val('pj-end'),
+    area, terreno:num(val('pj-terreno')), pavimentos:num(val('pj-pav'))||1, valor:num(val('pj-valor')),
+    dtInicio:val('pj-ini')||hoje(), prazo:Math.max(15, num(val('pj-prazo'))||270),
+    conjunto:val('pj-conj'), obs:val('pj-obs')
+  };
+  let pid = id;
+  if(id){
+    const old = await dbGet('obrasprojetos',id);
+    await dbPut('obrasprojetos',{...old,...dados, status: old.status==='Autorizado' ? 'Autorizado' : dados.status});
+  }else{
+    pid = await dbAdd('obrasprojetos',dados);
+  }
+  closeModal('mk-form');
+  if(autorizar){ await obpAutorizar(pid); return; }
+  toast(id?'Projeto atualizado.':'Projeto cadastrado.');
+  obrasRender();
+}
+
+/* cria a obra a partir do projeto — usado pela autorização */
+async function obpCriarObra(p){
+  const obras = await dbGetAll('obras');
+  const cod = 'OB-' + String(obras.reduce((m,x)=>Math.max(m,parseInt(String(x.cod||'').replace(/\D/g,''))||0),0)+1).padStart(3,'0');
+  const ini = p.dtInicio || hoje();
+  const fim = addDias(ini, Math.max(15, num(p.prazo)||270));
+  const obraId = await dbAdd('obras',{
+    cod, nome:p.nome, tipo:p.tipo, status:'Planejamento', respTec:p.respTec||'',
+    cliente:p.cliente||'', telefone:p.telefone||'', art:'',
+    endereco:p.endereco||'', cidade:p.cidade||'',
+    area:num(p.area), terreno:num(p.terreno), pavimentos:num(p.pavimentos)||1, unidades:1,
+    dtInicio:ini, dtPrevFim:fim, valorContrato:num(p.valor),
+    obs:[p.obs, 'Criada a partir do projeto '+(p.cod||'')+'.'].filter(Boolean).join('\n'),
+    conjunto:p.conjunto||'', modelo:'', variacao:'', espelhada:false,
+    projetoId:p.id
+  });
+  await gerarCronograma(obraId, ini, fim);
+  await gerarOrcamento(obraId, num(p.area));
+  return obraId;
+}
+
+async function obpAutorizar(id){
+  const p = await dbGet('obrasprojetos',id);
+  if(!p) return;
+  if(p.status==='Autorizado' && p.obraId && await dbGet('obras',p.obraId)){ toast('Este projeto já virou obra.','aw'); return; }
+  if(num(p.area)<=0){ toast('Informe a área construída do projeto antes de autorizar.','aw'); obpForm(id); return; }
+  confirmar('Autorizar projeto',
+    `<b>${esc(p.nome)}</b> vai virar uma obra na aba Obras, com status <b>Planejamento</b>,
+     cronograma das 14 etapas e orçamento estimado pela área (${qtd(p.area,0)} m²). Continuar?`,
+    async ()=>{
+      const obraId = await obpCriarObra(p);
+      await dbPut('obrasprojetos',{...p, status:'Autorizado', dtAutorizado:hoje(), obraId});
+      OBRA = obraId;
+      toast('Projeto autorizado — a obra foi criada em Obras.');
+      OB_TAB = 'obras';
+      await refreshObraSelect();
+      go('obras');
+    });
+}
+
+function obpVerObra(obraId){ OB_TAB = 'obras'; go('obras'); setTimeout(()=>obraDetalhe(obraId),150); }
+
+async function obpDel(id){
+  const p = await dbGet('obrasprojetos',id);
+  if(!p) return;
+  confirmar('Excluir projeto',
+    `O projeto <b>${esc(p.nome)}</b> será apagado.${p.obraId?' A obra que ele gerou <b>continua</b> na aba Obras (para apagá-la, use o botão de lixeira dela).':''} Deseja continuar?`,
+    async ()=>{
+      await dbDel('obrasprojetos',id);
+      closeModal('mk-form');
+      toast('Projeto excluído.','aw');
+      obrasRender();
+    });
 }
 /* =========================================================================
    INICIALIZAÇÃO
