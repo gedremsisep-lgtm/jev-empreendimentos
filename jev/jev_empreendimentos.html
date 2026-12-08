@@ -911,7 +911,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.65';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.66';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
 const DB_VERSION = 13;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais · v13: projetos de obra
 const STORES = [
@@ -32533,6 +32533,7 @@ const DP_CATS = [
   { id:'cartao',    nome:'Cartão de crédito',        ic:'ti-wallet' },
   { id:'financ',    nome:'Financiamento',            ic:'ti-building-bank' },
   { id:'emprestimo',nome:'Empréstimo',               ic:'ti-cash-banknote' },
+  { id:'consorcio', nome:'Consórcio',                ic:'ti-users-group' },
   { id:'negociacao',nome:'Negociação de dívida',     ic:'ti-arrows-exchange' },
   { id:'saude',     nome:'Saúde e plano',            ic:'ti-shield-check' },
   { id:'educacao',  nome:'Escola e cursos',          ic:'ti-notebook' },
@@ -32543,7 +32544,7 @@ const DP_CATS = [
 ];
 const DP_FORMAS = [...FORMAS, 'Débito automático', 'Carnê'];
 
-let DP_ABA = 'fixas';        // fixas | mes | todas | cat
+let DP_ABA = 'fixas';        // fixas | var | mes | todas | cat
 let DP_MES = '';             // '' = mês atual
 let DP_CAT = '';             // filtro de categoria
 let DP_SIT = 'todas';        // todas | aberto | pago
@@ -32632,14 +32633,14 @@ async function despesasRender(){
       <div class="sb">${R.prox7N} conta(s) para pagar</div></div>
   </div>`;
 
-  const abas = [['fixas','Contas fixas','ti-calendar-repeat'],['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
+  const abas = [['fixas','Contas fixas','ti-calendar-repeat'],['var','Contas variáveis','ti-wallet'],['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
   h += `<div class="tabs">${abas.map(a=>`<button class="tab ${DP_ABA===a[0]?'on':''}" onclick="dpFiltro('aba','${a[0]}')"><i class="ti ${a[2]}"></i>${a[1]}</button>`).join('')}</div>
   <div class="sbar">
-    ${DP_ABA!=='todas'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:200px"><label>Mês</label>
+    ${DP_ABA!=='todas'&&DP_ABA!=='fixas'&&DP_ABA!=='var'?`<div class="fg" style="max-width:200px"><label>Mês</label>
       <input type="month" id="dp-mes" value="${mk}" onchange="if(this.value)dpFiltro('mes',this.value)"></div>`:''}
     <div class="fg" style="max-width:230px"><label>Categoria</label><select id="dp-fcat" onchange="dpFiltro('cat',this.value)">
       <option value="">Todas</option>${DP_CATS.map(c=>`<option value="${c.id}" ${DP_CAT===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
-    ${DP_ABA!=='cat'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
+    ${DP_ABA!=='cat'&&DP_ABA!=='fixas'&&DP_ABA!=='var'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
       <option value="todas" ${DP_SIT==='todas'?'selected':''}>Todas</option>
       <option value="aberto" ${DP_SIT==='aberto'?'selected':''}>Em aberto</option>
       <option value="pago" ${DP_SIT==='pago'?'selected':''}>Pagas</option></select></div>
@@ -32660,6 +32661,7 @@ async function despesasRender(){
   }
   const lista = todas.filter(dpBate);
   if(DP_ABA==='fixas') body.innerHTML = dpHTMLFixas(lista, todas, mk);
+  else if(DP_ABA==='var') body.innerHTML = dpHTMLVar(lista, todas);
   else if(DP_ABA==='mes') body.innerHTML = dpHTMLMes(lista, mk);
   else if(DP_ABA==='todas') body.innerHTML = dpHTMLTodas(lista);
   else body.innerHTML = dpHTMLCat(lista, mk);
@@ -32669,7 +32671,7 @@ function dpLinhaItem(x){
   const c = dpCat(x.d.cat), s = dpSituacao(x);
   return `<tr style="cursor:pointer" onclick="dpForm(${x.d.id})">
     <td class="c n">${dbr(x.venc)}</td>
-    <td><b>${esc(x.d.desc)}</b>${x.d.fixa?' <span class="st s-pu">todo mês</span>':(x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:'')}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
+    <td><b>${esc(x.d.desc)}</b>${x.d.fixa?' <span class="st s-pu">todo mês</span>':x.d.variavel?' <span class="st s-pu">fatura</span>':(x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:'')}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
     <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
     <td>${esc(x.d.credor||'—')}</td>
     <td class="c"><span class="st ${s.c}">${esc(s.t)}</span></td>
@@ -32711,14 +32713,14 @@ function dpHTMLTodas(lista){
     ${sel.map(d=>{ const c = dpCat(d.cat), N = (d.parcelas||[]).length, pg = (d.parcelas||[]).filter(p=>p.dtPag).length;
       return `<tr style="cursor:pointer" onclick="dpForm(${d.id})">
         <td class="c n">${dbr(d.data)}</td>
-        <td><b>${esc(d.desc)}</b>${d.fixa?' <span class="st s-pu">todo mês</span>':''}</td>
+        <td><b>${esc(d.desc)}</b>${d.fixa?' <span class="st s-pu">todo mês</span>':(d.variavel?' <span class="st s-pu">fatura do mês</span>':'')}</td>
         <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
         <td>${esc(d.credor||'—')}</td>
-        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${d.fixa?`${pg} de ${N} meses pagos`:(N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto'))}</span></td>
+        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${d.fixa||d.variavel?`${pg} de ${N} meses pagos`:(N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto'))}</span></td>
         <td class="r n">${moeda(dpTotal(d))}</td>
         <td class="r n"><b style="color:${dpAberto(d)?'var(--red)':'var(--green)'}">${moeda(dpAberto(d))}</b></td>
         <td class="c no-print" onclick="event.stopPropagation()">
-          ${d.fixa?'':`<button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>`}
+          ${d.fixa||d.variavel?'':`<button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>`}
           <button class="ib bl" title="Editar" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="5">${sel.length} despesa(s)</td><td class="r n">${moeda(tot)}</td>
       <td class="r n"><b>${moeda(ab)}</b></td><td class="no-print"></td></tr></tfoot></table></div></div>`;
@@ -32747,7 +32749,7 @@ function dpHTMLCat(lista, mk){
    pagar, o mês seguinte já fica criado com o mesmo valor, para ajustar
    quando a conta chegar. */
 let DP_FMES = '';                         // mês aberto na aba Contas fixas
-const DP_NAO_FIXA = ['cartao','financ','emprestimo','negociacao','impostos'];
+const DP_NAO_FIXA = ['cartao','financ','emprestimo','negociacao','consorcio','impostos'];
 function dpFMes(){ return DP_FMES || mesAtual(); }
 function dpMk(mk, n){ return addMeses(mk+'-01', n).slice(0,7); }
 function dpVencNoMes(mk, dia){
@@ -32814,7 +32816,7 @@ async function dpFixaPagar(id, mk){
   parcelas[i].dtPag = hoje();
   const prox = dpMk(mk, 1);
   const reg = {...d, parcelas};
-  reg.parcelas = dpFixaComMes(reg, prox).parcelas;          // o mês seguinte já fica criado
+  if(!d.variavel) reg.parcelas = dpFixaComMes(reg, prox).parcelas;   // conta fixa: o mês seguinte já fica criado
   await dpFixaGravar(reg, `${d.desc}: ${dmesL(mk)} paga.`);
 }
 async function dpFixaDesfazer(id, mk){
@@ -32898,7 +32900,7 @@ function dpHTMLFixas(lista, todas, mk0){
 /* despesas avulsas que parecem de todo mês, agrupadas por nome (a mesma conta lançada em meses diferentes vira uma só) */
 function dpFixaCandidatas(todas){
   const grupos = {};
-  todas.filter(d=>!d.fixa && (d.parcelas||[]).length===1 && !DP_NAO_FIXA.includes(d.cat)).forEach(d=>{
+  todas.filter(d=>!d.fixa && !d.variavel && (d.parcelas||[]).length===1 && !DP_NAO_FIXA.includes(d.cat)).forEach(d=>{
     const k = (d.cat||'')+'|'+String(d.desc||'').trim().toLowerCase();
     (grupos[k] = grupos[k] || []).push(d);
   });
@@ -32940,9 +32942,190 @@ async function dpFixaConverter(){
   despesasRender();
 }
 
+/* ------------------------------------------------------------------ CONTAS VARIÁVEIS
+   Duas famílias, na mesma aba:
+   1) Cartões e contas que podem ou não vir no mês (d.variavel): um mês por
+      parcela, como a conta fixa, mas nada é criado sozinho. Digitou o valor
+      da fatura, o mês existe; apagou (0) e não estava paga, o mês some.
+   2) Contratos parcelados — financiamento, consórcio, empréstimo,
+      renegociação (qualquer despesa não fixa com mais de uma parcela, ou
+      dessas categorias): parcela do mês, pagas/restantes, saldo devedor e
+      quando termina, com Pagar e Desfazer. */
+const DP_CONTRATO = ['financ','consorcio','emprestimo','negociacao'];
+function dpEhContrato(d){ return !d.fixa && !d.variavel && ((d.parcelas||[]).length > 1 || DP_CONTRATO.includes(d.cat)); }
+function dpContratoInfo(d, mk){
+  const ps = (d.parcelas||[]).map((p,i)=>({...p, i})).sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+  const N = ps.length, pagas = ps.filter(p=>p.dtPag);
+  const prox = ps.find(p=>!p.dtPag) || null;
+  const doMes = ps.filter(p=>String(p.venc||'').slice(0,7)===mk);
+  const ultPaga = pagas.slice().sort((a,b)=>String(a.dtPag).localeCompare(String(b.dtPag)) || a.i-b.i).pop() || null;
+  return {N, nPagas:pagas.length, rest:N-pagas.length, saldo:dpAberto(d), total:dpTotal(d),
+    pagoV:Math.round(pagas.reduce((s,p)=>s+num(p.valor),0)*100)/100,
+    fim: ps.length ? ps[ps.length-1].venc : '', prox, doMes, ultPaga, ps};
+}
+async function dpVarValor(id, mk, v){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const valor = Math.round(num(v)*100)/100;
+  const i = dpFixaIdx(d, mk);
+  let parcelas = (d.parcelas||[]).map(p=>({...p}));
+  if(valor <= 0){
+    if(i < 0 || parcelas[i].dtPag){ despesasRender(); return; }
+    parcelas.splice(i, 1);
+    await dpFixaGravar({...d, parcelas}, `${d.desc}: sem fatura em ${dmesL(mk)}.`);
+    return;
+  }
+  const r = dpFixaComMes(d, mk); parcelas = r.parcelas; parcelas[r.i].valor = valor;
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: fatura de ${dmesL(mk)} = ${moeda(valor)}`);
+}
+async function dpVarPagar(id, mk){
+  const inp = document.getElementById('dpv-v'+id);
+  if(inp && !(num(inp.value) > 0)){ toast('Digite o valor da fatura antes de pagar.','aw'); return; }
+  return dpFixaPagar(id, mk);
+}
+async function dpContratoPagar(id, i){ return dpPagar(id, i); }
+async function dpContratoDesfazer(id, i){
+  const d = await dbGet('despesas', id); if(!d || !d.parcelas[i]) return;
+  const parcelas = d.parcelas.map(p=>({...p})); parcelas[i].dtPag = '';
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: pagamento da parcela ${i+1}/${parcelas.length} desfeito.`);
+}
+function dpNovoCartao(mk){
+  dpForm(null, {cat:'cartao', variavel:true, forma:'Boleto', parcelas:[{valor:0, venc:dpVencNoMes(mk||mesAtual(), 10), dtPag:'', obs:''}]});
+}
+function dpNovoContrato(cat){
+  dpForm(null, {cat:cat||'financ', parcelas:[{valor:0, venc:hoje(), dtPag:'', obs:''}]});
+  setTimeout(()=>{ const e = document.getElementById('dp-np'); if(e){ e.value = 12; } }, 0);
+}
+/* cartões lançados como avulsos (uma fatura por despesa) → um cartão só */
+function dpVarCandidatas(todas){
+  const grupos = {};
+  todas.filter(d=>!d.fixa && !d.variavel && (d.parcelas||[]).length===1 && d.cat==='cartao').forEach(d=>{
+    const k = String(d.desc||'').trim().toLowerCase() + '|' + String(d.credor||'').trim().toLowerCase();
+    (grupos[k] = grupos[k] || []).push(d);
+  });
+  return Object.values(grupos).filter(g=>new Set(g.map(d=>String(d.parcelas[0].venc||'').slice(0,7))).size===g.length);
+}
+async function dpVarConverter(){
+  const cand = dpVarCandidatas(await dbGetAll('despesas'));
+  for(const g0 of cand){
+    const g = g0.slice().sort((a,b)=>String(a.parcelas[0].venc).localeCompare(String(b.parcelas[0].venc)));
+    const base = g[g.length-1];
+    const reg = {...base, variavel:true, fixa:false, dia:Number(String(base.parcelas[0].venc||'').slice(8,10))||10,
+      parcelas:g.map(d=>({...d.parcelas[0]})), lancarFin:g.some(d=>d.lancarFin)};
+    for(const d of g) if(d.id !== base.id){ await finLoad(); await finDelPor('despesaId', d.id); await dbDel('despesas', d.id); }
+    await dbPut('despesas', reg);
+    try{ await dpSincFin(reg); }catch(e){ console.error(e); }
+  }
+  toast(`${cand.length} cartão(ões) agora têm a fatura mês a mês.`);
+  despesasRender();
+}
+
+function dpHTMLVar(lista, todas){
+  const mk = dpFMes();
+  const cartoes = lista.filter(d=>d.variavel).sort((a,b)=>dpFixaDia(a)-dpFixaDia(b) || String(a.desc).localeCompare(String(b.desc)));
+  const contratos = lista.filter(dpEhContrato).map(d=>({d, x:dpContratoInfo(d, mk)}));
+  const ativos = contratos.filter(c=>c.x.rest > 0).sort((a,b)=>String(a.x.prox.venc).localeCompare(String(b.x.prox.venc)));
+  const quitados = contratos.filter(c=>c.x.rest === 0);
+  const cand = dpVarCandidatas(todas);
+
+  /* números do mês */
+  let tot = 0, pago = 0;
+  cartoes.forEach(d=>{ const i = dpFixaIdx(d, mk); if(i>=0){ tot += num(d.parcelas[i].valor); if(d.parcelas[i].dtPag) pago += num(d.parcelas[i].valor); } });
+  ativos.concat(quitados).forEach(c=>c.x.doMes.forEach(p=>{ tot += num(p.valor); if(p.dtPag) pago += num(p.valor); }));
+  tot = Math.round(tot*100)/100; pago = Math.round(pago*100)/100;
+  const saldo = Math.round(ativos.reduce((s,c)=>s+c.x.saldo,0)*100)/100;
+
+  let h = `<div class="card" style="margin-bottom:14px"><div class="bd" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <button class="ib" title="Mês anterior" onclick="dpFixaMesIr(-1)"><i class="ti ti-chevron-left"></i></button>
+      <div style="min-width:170px;text-align:center"><div style="font-size:18px;font-weight:800">${esc(dmesL(mk))}</div>
+        ${mk!==mesAtual()?`<a href="#" class="tt" onclick="event.preventDefault();dpFixaMesIr(0)">voltar para o mês atual</a>`:'<span class="tt">mês atual</span>'}</div>
+      <button class="ib" title="Próximo mês" onclick="dpFixaMesIr(1)"><i class="ti ti-chevron-right"></i></button>
+      <div style="flex:1;min-width:200px"><div class="tt">Faturas e parcelas do mês</div>
+        <div id="dpv-resumo" style="font-size:14px"><b style="color:var(--green)">${moeda(pago)}</b> pagos de <b>${moeda(tot)}</b> ·
+          falta <b style="color:${tot-pago>0.009?'var(--red)':'var(--green)'}">${moeda(tot-pago)}</b></div></div>
+      <div style="text-align:right"><div class="tt">Saldo devedor dos contratos</div><div id="dpv-saldo" style="font-size:18px;font-weight:800;color:var(--red)">${moeda(saldo)}</div></div>
+    </div></div>`;
+
+  /* --- cartões --- */
+  const meses = [-4,-3,-2,-1].map(n=>dpMk(mk, n));
+  h += `<div class="sh" style="display:flex;align-items:center;gap:10px"><span><i class="ti ti-wallet"></i>Cartões e contas que podem vir ou não no mês</span>
+      <span class="sp" style="flex:1"></span>
+      <button class="btn gh sm" onclick="dpNovoCartao('${mk}')"><i class="ti ti-plus"></i>Novo cartão</button></div>`;
+  if(cand.length) h += `<div class="al ai" style="display:flex;align-items:center;gap:10px"><i class="ti ti-transform"></i>
+      <div style="flex:1">${cand.length} cartão(ões) lançado(s) como despesa avulsa (${cand.slice(0,3).map(g=>esc(g[0].desc)).join(', ')}). Junte as faturas numa linha por cartão.</div>
+      <button class="btn pu sm" onclick="dpVarConverter()"><i class="ti ti-wallet"></i>Organizar por cartão</button></div>`;
+  if(!cartoes.length) h += `<div class="card" style="margin-bottom:14px"><div class="bd"><div class="empty" style="padding:18px"><i class="ti ti-wallet"></i>
+      <b>Nenhum cartão cadastrado</b>Cadastre o cartão uma vez; a cada mês você digita o valor da fatura (ou deixa em branco se não veio) e marca como paga.</div></div></div>`;
+  else h += `<div class="card tw" style="margin-bottom:16px"><div class="bd"><table id="dpv-cart">
+    <thead><tr><th>Cartão / conta</th>${meses.map(m=>`<th class="c dpf-h">${esc(dmes(m+'-01'))}</th>`).join('')}
+      <th class="r">Fatura de ${esc(dmes(mk+'-01'))}</th><th class="c">Situação</th><th class="c no-print"></th></tr></thead><tbody>
+    ${cartoes.map(d=>{
+      const i = dpFixaIdx(d, mk), p = i>=0 ? d.parcelas[i] : null, c = dpCat(d.cat);
+      const s = p ? dpFixaSelo(p, mk) : {t:'Sem fatura', c:'s-nt'};
+      const hist = meses.map(m=>{ const j = dpFixaIdx(d, m), q = j>=0 ? d.parcelas[j] : null;
+        if(!q) return `<td class="c dpf-h"><span class="tt">sem fatura</span></td>`;
+        const sq = dpFixaSelo(q, m);
+        return `<td class="c dpf-h" title="${esc(dmesL(m))}: ${esc(sq.t)}" style="cursor:pointer" onclick="DP_FMES='${m}';despesasRender()">
+          <span class="n" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--text2)')}">${moeda(q.valor)}</span><br>
+          <i class="ti ${q.dtPag?'ti-circle-check':(sq.k==='atrasado'?'ti-alert-triangle':'ti-clock')}" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--amber)')}"></i></td>`; }).join('');
+      return `<tr id="dpv-l${d.id}" style="${p&&p.dtPag?'background:var(--green-bg)':''}">
+        <td><span style="display:inline-flex;align-items:center;gap:8px"><i class="ti ${c.ic}" style="font-size:18px;color:${DESPESAS.cor}"></i>
+          <span><b>${esc(d.desc)}</b><br><span class="tt">${esc(d.credor||c.nome)} · vence dia ${dpFixaDia(d)}</span></span></span></td>
+        ${hist}
+        <td class="r"><input id="dpv-v${d.id}" type="number" step="0.01" min="0" value="${p?num(p.valor):''}" placeholder="sem fatura" ${p&&p.dtPag?'disabled':''}
+          style="width:120px;text-align:right;font-weight:700;padding:7px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);font-size:14px;background:${p&&p.dtPag?'var(--bg3)':'#fff'}"
+          onchange="dpVarValor(${d.id},'${mk}',this.value)"></td>
+        <td class="c"><span class="st ${s.c}">${esc(s.t)}</span></td>
+        <td class="c no-print" style="white-space:nowrap">
+          ${p&&p.dtPag
+            ? `<button class="btn gh sm" onclick="dpFixaDesfazer(${d.id},'${mk}')"><i class="ti ti-arrow-back-up"></i>Desfazer</button>`
+            : `<button class="btn gn sm" title="Marcar a fatura de ${esc(dmesL(mk))} como paga hoje" onclick="dpVarPagar(${d.id},'${mk}')"><i class="ti ti-circle-check"></i>Pagar</button>`}
+          <button class="ib bl" title="Editar o cartão e as faturas" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+
+  /* --- contratos --- */
+  h += `<div class="sh" style="display:flex;align-items:center;gap:10px"><span><i class="ti ti-building-bank"></i>Financiamentos, consórcios, empréstimos e renegociações</span>
+      <span class="sp" style="flex:1"></span>
+      <button class="btn gh sm" onclick="dpNovoContrato('financ')"><i class="ti ti-plus"></i>Financiamento</button>
+      <button class="btn gh sm" onclick="dpNovoContrato('consorcio')"><i class="ti ti-plus"></i>Consórcio</button>
+      <button class="btn gh sm" onclick="dpNovoContrato('negociacao')"><i class="ti ti-plus"></i>Renegociação</button></div>`;
+  if(!ativos.length) h += `<div class="card"><div class="bd"><div class="empty" style="padding:18px"><i class="ti ti-building-bank"></i>
+      <b>Nenhum contrato em aberto</b>Lance o financiamento, o consórcio ou o acordo com o número de parcelas: aqui aparece a parcela do mês,
+      quantas faltam, o saldo devedor e quando termina.</div></div></div>`;
+  else h += `<div class="card tw"><div class="bd"><table id="dpv-contr">
+    <thead><tr><th>Contrato</th><th style="min-width:160px">Pagas</th><th class="r">Parcela do mês</th><th class="r">Saldo devedor</th>
+      <th class="c">Termina em</th><th class="c">Situação</th><th class="c no-print"></th></tr></thead><tbody>
+    ${ativos.map(({d, x})=>{
+      const c = dpCat(d.cat);
+      const pm = x.doMes.find(p=>!p.dtPag) || x.doMes[0] || null;      // a parcela deste mês
+      const alvo = (pm && !pm.dtPag) ? pm : x.prox;                     // o que o botão paga
+      const s = dpSituacao({venc:alvo.venc, dtPag:'', obs:alvo.obs});
+      const pct = x.N ? Math.round(x.nPagas/x.N*100) : 0;
+      return `<tr id="dpc-l${d.id}">
+        <td><span style="display:inline-flex;align-items:center;gap:8px"><i class="ti ${c.ic}" style="font-size:18px;color:${DESPESAS.cor}"></i>
+          <span><b>${esc(d.desc)}</b><br><span class="tt">${esc(c.nome)}${d.credor?' · '+esc(d.credor):''} · total ${moeda(x.total)}</span></span></span></td>
+        <td><div style="font-size:12.5px;margin-bottom:4px"><b>${x.nPagas} de ${x.N}</b> · faltam ${x.rest}</div>
+          <div style="height:8px;border-radius:6px;background:var(--bg3);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div></td>
+        <td class="r n">${pm?`<b>${moeda(pm.valor)}</b><br><span class="tt">${pm.i+1}/${x.N} · vence ${dbr(pm.venc)}${pm.dtPag?' · paga':''}</span>`
+                          :`<span class="tt">nenhuma em ${esc(dmes(mk+'-01'))}</span><br><span class="tt">próxima ${alvo.i+1}/${x.N} em ${dbr(alvo.venc)}</span>`}</td>
+        <td class="r n"><b style="color:var(--red)">${moeda(x.saldo)}</b><br><span class="tt">pago ${moeda(x.pagoV)}</span></td>
+        <td class="c n">${esc(dmes(x.fim))}</td>
+        <td class="c"><span class="st ${s.c}">${esc(s.t)}</span></td>
+        <td class="c no-print" style="white-space:nowrap">
+          <button class="btn gn sm" title="Marcar a parcela ${alvo.i+1}/${x.N} como paga hoje" onclick="dpContratoPagar(${d.id},${alvo.i})"><i class="ti ti-circle-check"></i>Pagar ${alvo.i+1}/${x.N}</button>
+          ${x.ultPaga?`<button class="ib" title="Desfazer o último pagamento (parcela ${x.ultPaga.i+1})" onclick="dpContratoDesfazer(${d.id},${x.ultPaga.i})"><i class="ti ti-arrow-back-up"></i></button>`:''}
+          <button class="ib bl" title="Editar o contrato e as parcelas" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+  if(quitados.length) h += `<div class="tt" style="margin-top:10px"><i class="ti ti-circle-check" style="color:var(--green)"></i>
+      Quitados: ${quitados.map(({d})=>`<a href="#" onclick="event.preventDefault();dpForm(${d.id})">${esc(d.desc)}</a>`).join(', ')}</div>`;
+  return h;
+}
+
 /* ------------------------------------------------------------------ cadastro / edição */
+let DP_FORM_VAR = false;     // a despesa aberta no formulário é cartão / conta variável (um mês por linha)
+function dpFormMensal(){ return chk('dp-fixa') || DP_FORM_VAR; }
 async function dpForm(id, pre){
   const d = id ? await dbGet('despesas', id) : (pre || null);
+  DP_FORM_VAR = !!(d && d.variavel);
   const pessoas = await dbGetAll('pessoas');
   DP_PARC = d && d.parcelas && d.parcelas.length ? d.parcelas.map(p=>({...p}))
           : [{valor:0, venc:hoje(), dtPag:'', obs:''}];
@@ -33007,13 +33190,13 @@ function dpParcSoma(){
 }
 /* conta fixa com vários meses: o total é a soma dos meses (não reparte) */
 function dpFixaTotalForm(){
-  if(!chk('dp-fixa') || DP_PARC.length < 2) return;
+  if(!dpFormMensal() || DP_PARC.length < 2) return;
   const e = document.getElementById('dp-valor'); if(e) e.value = Math.round(DP_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
 }
 function dpParcDesenhar(){
   const box = document.getElementById('dp-parcs'); if(!box) return;
   const N = DP_PARC.length;
-  const fixa = chk('dp-fixa');
+  const fixa = dpFormMensal();
   ['dp-np','dp-valor','dp-venc1'].forEach(k=>{ const e = document.getElementById(k); if(e) e.readOnly = fixa && N>1; });
   box.innerHTML = `<div class="card tw" style="margin:4px 0 10px"><div class="bd"><table>
     <thead><tr><th class="c">${fixa?'Mês':(N>1?'Parcela':'Pagamento')}</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
@@ -33039,6 +33222,10 @@ function dpLerForm(){
              forma:val('dp-forma'), obs:val('dp-obs'), fixa:chk('dp-fixa'), lancarFin:chk('dp-fin')};
   if(!d.desc) return {erro:'Informe a despesa (ex.: conta de energia).'};
   const total = num(val('dp-valor'));
+  if(DP_FORM_VAR && !d.fixa && total <= 0){            // cartão cadastrado sem fatura ainda
+    const v1 = val('dp-venc1') || (DP_PARC[0]&&DP_PARC[0].venc) || hoje();
+    return {...d, variavel:true, dia:Number(String(v1).slice(8,10))||10, parcelas:[]};
+  }
   if(total <= 0) return {erro:'Informe o valor total.'};
   const soma = Math.round(DP_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
   if(Math.abs(soma - total) > 0.009) return {erro:`A soma das parcelas (${moeda(soma)}) não bate com o total (${moeda(total)}).`};
@@ -33046,7 +33233,8 @@ function dpLerForm(){
   const ruim = [...document.querySelectorAll('[id^="dp-pp"],[id^="dp-pd"],#dp-data,#dp-venc1')].find(e=>e.value && !negDataOk(e.value));
   if(ruim) return {erro:'Tem uma data com o ano incompleto. Confira as datas antes de salvar.'};
   d.parcelas = DP_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||'', obs:p.obs||''}));
-  if(d.fixa){
+  d.variavel = DP_FORM_VAR && !d.fixa;
+  if(d.fixa || d.variavel){
     d.parcelas.sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
     d.dia = Number(String(d.parcelas[d.parcelas.length-1].venc).slice(8,10)) || 10;
   }
@@ -33057,7 +33245,7 @@ function dpLerForm(){
 function dpParaFin(d){
   const N = d.parcelas.length;
   return d.parcelas.map((p,i)=>({tipo:'despesa', un:'geral', cat:'Pró-labore e retiradas',
-    desc:`Despesa pessoal: ${d.desc}${d.fixa&&p.venc?` — ${dmes(p.venc)}`:(N>1?` — parcela ${i+1}/${N}`:'')}`, valor:num(p.valor),
+    desc:`Despesa pessoal: ${d.desc}${(d.fixa||d.variavel)&&p.venc?` — ${dmes(p.venc)}`:(N>1?` — parcela ${i+1}/${N}`:'')}`, valor:num(p.valor),
     data:p.venc||d.data, venc:p.venc||d.data, status:p.dtPag?'Pago':'Pendente', dtPag:p.dtPag||'',
     forma:d.forma||'', pessoa:d.credor||'', obs:[d.obs,p.obs].filter(Boolean).join(' · '),
     refTipo:'', refId:null, refNome:'Despesa pessoal — '+d.desc,
