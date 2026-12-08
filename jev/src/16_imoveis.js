@@ -170,11 +170,12 @@ async function imovDetalhe(id){
         <td class="r n">${moeda(c.valor)}</td><td class="c"><span class="st ${c.status==='Ativo'?'s-ok':'s-nt'}">${esc(c.status)}</span></td></tr>`).join('')}
       </tbody></table></div></div>`:''}
     <div class="card tw"><div class="hd"><i class="ti ti-history"></i>Movimentos financeiros</div><div class="bd"><table>
-      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="c">Situação</th><th class="r">Valor</th></tr></thead><tbody>
+      <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="c">Situação</th><th class="r">Valor</th><th class="c no-print"></th></tr></thead><tbody>
       ${mov.slice(0,30).map(l=>{const st=finStatus(l);return `<tr><td class="n">${dbr(l.data)}</td><td>${esc(l.desc)}</td>
         <td class="tt">${esc(l.cat)}</td><td class="c"><span class="st ${st.c}">${st.t}</span></td>
-        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td></tr>`;}).join('')
-        || `<tr><td colspan="5" class="c tt" style="padding:20px">Nenhum movimento registrado</td></tr>`}
+        <td class="r n"><b style="color:${l.tipo==='receita'?'var(--green)':'var(--red)'}">${l.tipo==='receita'?'+':'−'} ${moeda(l.valor)}</b></td>
+        <td class="c no-print"><button class="ib bl" title="Editar" onclick="finEditarOrigem(${l.id})"><i class="ti ti-edit"></i></button></td></tr>`;}).join('')
+        || `<tr><td colspan="6" class="c tt" style="padding:20px">Nenhum movimento registrado</td></tr>`}
       </tbody></table></div></div>`;
   modal(i.nome,'ti-home',b,
     `<button class="btn gh" onclick="closeModal('mk-form')">Fechar</button>

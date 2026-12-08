@@ -6,7 +6,12 @@ let FIN_TAB = 'vis';
 let FIN_MES = '';
 let FIN_FILTRO = {un:'',cat:'',tipo:'',status:'',busca:''};
 
-async function finLoad(){ FIN = await dbGetAll('financeiro'); return FIN; }
+async function finLoad(){
+  FIN = await dbGetAll('financeiro');
+  /* uma vez por sessão: conserta lançamentos do Negócios/Despesas gravados com o vínculo errado (68_negocios.js) */
+  if(typeof negCorrigirRefs === 'function' && !NEG_REFS_OK) await negCorrigirRefs();
+  return FIN;
+}
 
 /* Lança um movimento financeiro a partir de qualquer módulo */
 async function finAdd(d){

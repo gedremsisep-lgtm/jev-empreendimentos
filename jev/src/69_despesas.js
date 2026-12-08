@@ -41,7 +41,7 @@ const DP_CATS = [
 ];
 const DP_FORMAS = [...FORMAS, 'Débito automático', 'Carnê'];
 
-let DP_ABA = 'mes';          // mes | todas | cat
+let DP_ABA = 'fixas';        // fixas | mes | todas | cat
 let DP_MES = '';             // '' = mês atual
 let DP_CAT = '';             // filtro de categoria
 let DP_SIT = 'todas';        // todas | aberto | pago
@@ -106,7 +106,8 @@ function dpBate(d){
 
 async function despesasRender(){
   const root = document.getElementById('despesas-root');
-  const todas = await dbGetAll('despesas');
+  let todas = await dbGetAll('despesas');
+  if(await dpFixasGarantir(todas)) todas = await dbGetAll('despesas');
   const mk = dpMes();
   const R = dpResumo(todas, mk);
   const u = DESPESAS;
@@ -129,14 +130,14 @@ async function despesasRender(){
       <div class="sb">${R.prox7N} conta(s) para pagar</div></div>
   </div>`;
 
-  const abas = [['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
+  const abas = [['fixas','Contas fixas','ti-calendar-repeat'],['mes','Contas do mês','ti-calendar'],['todas','Todas as despesas','ti-list'],['cat','Por categoria','ti-chart-pie']];
   h += `<div class="tabs">${abas.map(a=>`<button class="tab ${DP_ABA===a[0]?'on':''}" onclick="dpFiltro('aba','${a[0]}')"><i class="ti ${a[2]}"></i>${a[1]}</button>`).join('')}</div>
   <div class="sbar">
-    ${DP_ABA!=='todas'?`<div class="fg" style="max-width:200px"><label>Mês</label>
+    ${DP_ABA!=='todas'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:200px"><label>Mês</label>
       <input type="month" id="dp-mes" value="${mk}" onchange="if(this.value)dpFiltro('mes',this.value)"></div>`:''}
     <div class="fg" style="max-width:230px"><label>Categoria</label><select id="dp-fcat" onchange="dpFiltro('cat',this.value)">
       <option value="">Todas</option>${DP_CATS.map(c=>`<option value="${c.id}" ${DP_CAT===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></div>
-    ${DP_ABA!=='cat'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
+    ${DP_ABA!=='cat'&&DP_ABA!=='fixas'?`<div class="fg" style="max-width:190px"><label>Situação</label><select id="dp-fsit" onchange="dpFiltro('sit',this.value)">
       <option value="todas" ${DP_SIT==='todas'?'selected':''}>Todas</option>
       <option value="aberto" ${DP_SIT==='aberto'?'selected':''}>Em aberto</option>
       <option value="pago" ${DP_SIT==='pago'?'selected':''}>Pagas</option></select></div>
@@ -156,7 +157,8 @@ async function despesasRender(){
     return;
   }
   const lista = todas.filter(dpBate);
-  if(DP_ABA==='mes') body.innerHTML = dpHTMLMes(lista, mk);
+  if(DP_ABA==='fixas') body.innerHTML = dpHTMLFixas(lista, todas, mk);
+  else if(DP_ABA==='mes') body.innerHTML = dpHTMLMes(lista, mk);
   else if(DP_ABA==='todas') body.innerHTML = dpHTMLTodas(lista);
   else body.innerHTML = dpHTMLCat(lista, mk);
 }
@@ -165,7 +167,7 @@ function dpLinhaItem(x){
   const c = dpCat(x.d.cat), s = dpSituacao(x);
   return `<tr style="cursor:pointer" onclick="dpForm(${x.d.id})">
     <td class="c n">${dbr(x.venc)}</td>
-    <td><b>${esc(x.d.desc)}</b>${x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:''}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
+    <td><b>${esc(x.d.desc)}</b>${x.d.fixa?' <span class="st s-pu">todo mês</span>':(x.n>1?` <span class="tt">· parcela ${x.i+1}/${x.n}</span>`:'')}${x.obs?`<br><span class="tt">${esc(x.obs)}</span>`:''}</td>
     <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
     <td>${esc(x.d.credor||'—')}</td>
     <td class="c"><span class="st ${s.c}">${esc(s.t)}</span></td>
@@ -210,11 +212,11 @@ function dpHTMLTodas(lista){
         <td><b>${esc(d.desc)}</b>${d.fixa?' <span class="st s-pu">todo mês</span>':''}</td>
         <td><span style="display:inline-flex;align-items:center;gap:6px"><i class="ti ${c.ic}"></i>${esc(c.nome)}</span></td>
         <td>${esc(d.credor||'—')}</td>
-        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto')}</span></td>
+        <td class="c"><span class="st ${pg===N?'s-ok':'s-wn'}">${d.fixa?`${pg} de ${N} meses pagos`:(N>1?`${pg} de ${N} pagas`:(pg?'Paga':'Em aberto'))}</span></td>
         <td class="r n">${moeda(dpTotal(d))}</td>
         <td class="r n"><b style="color:${dpAberto(d)?'var(--red)':'var(--green)'}">${moeda(dpAberto(d))}</b></td>
         <td class="c no-print" onclick="event.stopPropagation()">
-          <button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>
+          ${d.fixa?'':`<button class="ib" title="Lançar de novo no mês seguinte" onclick="dpRepetir(${d.id})"><i class="ti ti-repeat"></i></button>`}
           <button class="ib bl" title="Editar" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`; }).join('')}
     </tbody><tfoot><tr><td colspan="5">${sel.length} despesa(s)</td><td class="r n">${moeda(tot)}</td>
       <td class="r n"><b>${moeda(ab)}</b></td><td class="no-print"></td></tr></tfoot></table></div></div>`;
@@ -234,6 +236,206 @@ function dpHTMLCat(lista, mk){
       <td><div style="height:9px;border-radius:6px;background:var(--bg3);overflow:hidden"><div style="height:100%;width:${(x.v/tot*100).toFixed(1)}%;background:${DESPESAS.cor}"></div></div></td>
       <td class="r n">${moeda(x.pg)}</td><td class="r n"><b>${moeda(x.v)}</b></td><td class="r n">${(x.v/tot*100).toFixed(0)}%</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="3">Total de ${esc(dmesL(mk))}</td><td class="r n"><b>${moeda(tot)}</b></td><td></td></tr></tfoot></table></div></div>`;
+}
+
+/* ------------------------------------------------------------------ CONTAS FIXAS
+   Conta fixa = uma despesa só (d.fixa, d.dia) em que cada parcela é um mês.
+   Energia, água, aluguel, internet, mercado… Uma linha por conta; o valor de
+   cada mês pode mudar (consumo) e o pagamento se marca com um clique. Ao
+   pagar, o mês seguinte já fica criado com o mesmo valor, para ajustar
+   quando a conta chegar. */
+let DP_FMES = '';                         // mês aberto na aba Contas fixas
+const DP_NAO_FIXA = ['cartao','financ','emprestimo','negociacao','impostos'];
+function dpFMes(){ return DP_FMES || mesAtual(); }
+function dpMk(mk, n){ return addMeses(mk+'-01', n).slice(0,7); }
+function dpVencNoMes(mk, dia){
+  const [y,m] = mk.split('-').map(Number);
+  const ult = new Date(y, m, 0).getDate();
+  return `${mk}-${String(Math.min(Math.max(1, Number(dia)||10), ult)).padStart(2,'0')}`;
+}
+function dpFixaDia(d){
+  if(d.dia) return Number(d.dia);
+  const ps = (d.parcelas||[]).filter(p=>p.venc);
+  return ps.length ? Number(String(ps[ps.length-1].venc).slice(8,10)) : 10;
+}
+function dpFixaIdx(d, mk){ return (d.parcelas||[]).findIndex(p=>String(p.venc||'').slice(0,7)===mk); }
+/* valor sugerido para um mês que ainda não existe: o do último mês antes dele */
+function dpFixaValorBase(d, mk){
+  const ant = (d.parcelas||[]).filter(p=>p.venc && String(p.venc).slice(0,7) <= mk)
+              .sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+  const ref = ant.length ? ant[ant.length-1] : (d.parcelas||[])[0];
+  return ref ? num(ref.valor) : 0;
+}
+/* garante a parcela do mês (cria com o valor do mês anterior); devolve a cópia das parcelas e o índice */
+function dpFixaComMes(d, mk){
+  const parcelas = (d.parcelas||[]).map(p=>({...p}));
+  let i = parcelas.findIndex(p=>String(p.venc||'').slice(0,7)===mk);
+  if(i < 0){
+    parcelas.push({valor:dpFixaValorBase(d, mk), venc:dpVencNoMes(mk, dpFixaDia(d)), dtPag:'', obs:''});
+    parcelas.sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    i = parcelas.findIndex(p=>String(p.venc||'').slice(0,7)===mk);
+  }
+  return {parcelas, i};
+}
+/* toda conta fixa tem o mês atual criado (do último mês dela até hoje) */
+async function dpFixasGarantir(todas){
+  const mk = mesAtual(); let mudou = false;
+  for(const d of todas){
+    if(!d.fixa || !(d.parcelas||[]).length) continue;
+    const ult = d.parcelas.map(p=>String(p.venc||'').slice(0,7)).filter(Boolean).sort().pop();
+    if(!ult || ult >= mk) continue;
+    let reg = d, m = dpMk(ult, 1), guarda = 0;
+    while(m <= mk && guarda++ < 24){ reg = {...reg, parcelas:dpFixaComMes(reg, m).parcelas}; m = dpMk(m, 1); }
+    await dbPut('despesas', reg);
+    try{ await dpSincFin(reg); }catch(e){ console.error(e); }
+    mudou = true;
+  }
+  return mudou;
+}
+async function dpFixaGravar(reg, msg){
+  await dbPut('despesas', reg);
+  try{ await dpSincFin(reg); }catch(e){ console.error('conta fixa → financeiro', e); }
+  if(msg) toast(msg);
+  despesasRender();
+}
+async function dpFixaValor(id, mk, v){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const {parcelas, i} = dpFixaComMes(d, mk);
+  parcelas[i].valor = Math.round(num(v)*100)/100;
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: ${dmesL(mk)} = ${moeda(parcelas[i].valor)}`);
+}
+async function dpFixaPagar(id, mk){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const inp = document.getElementById('dpf-v'+id);
+  let {parcelas, i} = dpFixaComMes(d, mk);
+  if(inp && inp.value !== '') parcelas[i].valor = Math.round(num(inp.value)*100)/100;
+  parcelas[i].dtPag = hoje();
+  const prox = dpMk(mk, 1);
+  const reg = {...d, parcelas};
+  reg.parcelas = dpFixaComMes(reg, prox).parcelas;          // o mês seguinte já fica criado
+  await dpFixaGravar(reg, `${d.desc}: ${dmesL(mk)} paga.`);
+}
+async function dpFixaDesfazer(id, mk){
+  const d = await dbGet('despesas', id); if(!d) return;
+  const i = dpFixaIdx(d, mk); if(i < 0) return;
+  const parcelas = d.parcelas.map(p=>({...p})); parcelas[i].dtPag = '';
+  await dpFixaGravar({...d, parcelas}, `${d.desc}: ${dmesL(mk)} voltou para em aberto.`);
+}
+function dpFixaMesIr(n){ DP_FMES = n ? dpMk(dpFMes(), n) : ''; despesasRender(); }
+
+/* selo de um mês de uma conta fixa */
+function dpFixaSelo(p, mk){
+  if(!p) return {t:'—', c:'s-nt', k:'sem'};
+  return dpSituacao({venc:p.venc, dtPag:p.dtPag, obs:p.obs});
+}
+function dpHTMLFixas(lista, todas, mk0){
+  const mk = dpFMes();
+  const fixas = lista.filter(d=>d.fixa).sort((a,b)=>dpFixaDia(a)-dpFixaDia(b) || String(a.desc).localeCompare(String(b.desc)));
+  const cand = dpFixaCandidatas(todas);
+  const aviso = cand.length ? `<div class="al ai" style="margin-bottom:14px;display:flex;align-items:center;gap:10px">
+      <i class="ti ti-transform"></i><div style="flex:1">${cand.length} despesa(s) lançada(s) como avulsa(s) parece(m) conta de todo mês
+      (${cand.slice(0,4).map(g=>esc(g[0].desc)).join(', ')}${cand.length>4?'…':''}).</div>
+      <button class="btn pu sm" onclick="dpFixaConverterForm()"><i class="ti ti-calendar-repeat"></i>Transformar em contas fixas</button></div>` : '';
+  if(!fixas.length) return aviso + `<div class="card"><div class="bd"><div class="empty"><i class="ti ti-calendar-repeat"></i>
+      <b>Nenhuma conta fixa ainda</b>Contas de todo mês (energia, água, aluguel, internet, mercado) ficam aqui numa linha só:
+      você ajusta o valor do mês e marca como paga com um clique.
+      <div class="brow" style="justify-content:center;margin-top:14px">
+      ${cand.length?`<button class="btn pu" onclick="dpFixaConverterForm()"><i class="ti ti-transform"></i>Transformar as que já lancei</button>`:''}
+      <button class="btn ${cand.length?'gh':'pu'}" onclick="dpForm(null,{fixa:true,cat:'energia',parcelas:[{valor:0,venc:hoje(),dtPag:'',obs:''}]})"><i class="ti ti-plus"></i>Nova conta fixa</button></div></div></div></div>`;
+
+  const meses = [-4,-3,-2,-1].map(n=>dpMk(mk, n));
+  let tot = 0, pago = 0, nPago = 0;
+  const linhas = fixas.map(d=>{
+    const i = dpFixaIdx(d, mk), p = i>=0 ? d.parcelas[i] : null;
+    const valor = p ? num(p.valor) : dpFixaValorBase(d, mk);
+    const s = p ? dpFixaSelo(p, mk) : {t:'A lançar', c:'s-nt', k:'sem'};
+    tot += valor; if(p && p.dtPag){ pago += valor; nPago++; }
+    const c = dpCat(d.cat);
+    const hist = meses.map(m=>{ const j = dpFixaIdx(d, m), q = j>=0 ? d.parcelas[j] : null;
+      if(!q) return `<td class="c dpf-h"><span class="tt">—</span></td>`;
+      const sq = dpFixaSelo(q, m);
+      return `<td class="c dpf-h" title="${esc(dmesL(m))}: ${esc(sq.t)}" style="cursor:pointer" onclick="DP_FMES='${m}';despesasRender()">
+        <span class="n" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--text2)')}">${moeda(q.valor)}</span><br>
+        <i class="ti ${q.dtPag?'ti-circle-check':(sq.k==='atrasado'?'ti-alert-triangle':'ti-clock')}" style="color:${q.dtPag?'var(--green)':(sq.k==='atrasado'?'var(--red)':'var(--amber)')}"></i></td>`; }).join('');
+    return `<tr id="dpf-l${d.id}" style="${p&&p.dtPag?'background:var(--green-bg)':''}">
+      <td><span style="display:inline-flex;align-items:center;gap:8px"><i class="ti ${c.ic}" style="font-size:18px;color:${DESPESAS.cor}"></i>
+        <span><b>${esc(d.desc)}</b><br><span class="tt">${esc(d.credor||c.nome)} · vence dia ${dpFixaDia(d)}</span></span></span></td>
+      ${hist}
+      <td class="r"><input id="dpf-v${d.id}" type="number" step="0.01" min="0" value="${valor}" ${p&&p.dtPag?'disabled':''}
+        style="width:120px;text-align:right;font-weight:700;padding:7px 10px;border:1px solid var(--border2);border-radius:var(--radius-sm);font-size:14px;background:${p&&p.dtPag?'var(--bg3)':'#fff'}" title="Valor de ${esc(dmesL(mk))}"
+        onchange="dpFixaValor(${d.id},'${mk}',this.value)"></td>
+      <td class="c"><span class="st ${s.c}">${esc(s.t)}</span>${p&&p.obs?`<br><span class="tt">${esc(p.obs)}</span>`:''}</td>
+      <td class="c no-print" style="white-space:nowrap">
+        ${p&&p.dtPag
+          ? `<button class="btn gh sm" title="Desmarcar o pagamento" onclick="dpFixaDesfazer(${d.id},'${mk}')"><i class="ti ti-arrow-back-up"></i>Desfazer</button>`
+          : `<button class="btn gn sm" title="Marcar ${esc(dmesL(mk))} como paga hoje" onclick="dpFixaPagar(${d.id},'${mk}')"><i class="ti ti-circle-check"></i>Pagar</button>`}
+        <button class="ib bl" title="Editar a conta e os meses" onclick="dpForm(${d.id})"><i class="ti ti-edit"></i></button></td></tr>`;
+  }).join('');
+  tot = Math.round(tot*100)/100; pago = Math.round(pago*100)/100;
+  const pct = tot ? Math.round(pago/tot*100) : 0;
+  return aviso + `<div class="card" style="margin-bottom:14px"><div class="bd" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <button class="ib" title="Mês anterior" onclick="dpFixaMesIr(-1)"><i class="ti ti-chevron-left"></i></button>
+      <div style="min-width:170px;text-align:center"><div style="font-size:18px;font-weight:800">${esc(dmesL(mk))}</div>
+        ${mk!==mesAtual()?`<a href="#" class="tt" onclick="event.preventDefault();dpFixaMesIr(0)">voltar para o mês atual</a>`:'<span class="tt">mês atual</span>'}</div>
+      <button class="ib" title="Próximo mês" onclick="dpFixaMesIr(1)"><i class="ti ti-chevron-right"></i></button>
+      <div style="flex:1;min-width:220px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">
+          <span id="dpf-cont"><b>${nPago} de ${fixas.length}</b> pagas</span><span><b style="color:var(--green)">${moeda(pago)}</b> de ${moeda(tot)}</span></div>
+        <div style="height:10px;border-radius:6px;background:var(--bg3);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div></div>
+      <div style="text-align:right"><div class="tt">Falta pagar</div><div style="font-size:18px;font-weight:800;color:${tot-pago>0.009?'var(--red)':'var(--green)'}">${moeda(tot-pago)}</div></div>
+      <button class="btn gh sm" onclick="dpForm(null,{fixa:true,cat:'energia',parcelas:[{valor:0,venc:dpVencNoMes('${mk}',10),dtPag:'',obs:''}]})"><i class="ti ti-plus"></i>Nova conta fixa</button>
+    </div></div>
+    <div class="card tw"><div class="bd"><table id="dpf-tab">
+      <thead><tr><th>Conta</th>${meses.map(m=>`<th class="c dpf-h">${esc(dmes(m+'-01'))}</th>`).join('')}
+        <th class="r">${esc(dmes(mk+'-01'))} · valor</th><th class="c">Situação</th><th class="c no-print"></th></tr></thead>
+      <tbody>${linhas}</tbody>
+      <tfoot><tr><td>${fixas.length} conta(s) fixa(s)</td><td colspan="4" class="tt">Clique num mês antigo para abrir.</td>
+        <td class="r n"><b>${moeda(tot)}</b></td><td colspan="2"></td></tr></tfoot></table></div></div>`;
+}
+
+/* despesas avulsas que parecem de todo mês, agrupadas por nome (a mesma conta lançada em meses diferentes vira uma só) */
+function dpFixaCandidatas(todas){
+  const grupos = {};
+  todas.filter(d=>!d.fixa && (d.parcelas||[]).length===1 && !DP_NAO_FIXA.includes(d.cat)).forEach(d=>{
+    const k = (d.cat||'')+'|'+String(d.desc||'').trim().toLowerCase();
+    (grupos[k] = grupos[k] || []).push(d);
+  });
+  return Object.values(grupos).filter(g=>new Set(g.map(d=>String(d.parcelas[0].venc||'').slice(0,7))).size===g.length);
+}
+async function dpFixaConverterForm(){
+  const cand = dpFixaCandidatas(await dbGetAll('despesas'));
+  if(!cand.length){ toast('Nenhuma despesa avulsa para transformar.','aw'); return; }
+  const b = `<p class="tt" style="margin-top:0">Cada conta marcada passa para "Contas fixas": fica numa linha só, com um mês por pagamento.
+    Os valores e pagamentos que já existem continuam iguais. Lançamentos da mesma conta em meses diferentes viram uma conta só.</p>
+    <div class="card tw"><div class="bd"><table><thead><tr><th class="c"></th><th>Conta</th><th>Categoria</th><th class="c">Meses</th><th class="r">Último valor</th></tr></thead><tbody>
+    ${cand.map((g,k)=>`<tr><td class="c"><input type="checkbox" id="dpc-${k}" checked style="width:16px;height:16px"></td>
+      <td><b>${esc(g[0].desc)}</b><br><span class="tt">${esc(g[0].credor||'')}</span></td><td>${esc(dpCat(g[0].cat).nome)}</td>
+      <td class="c">${g.map(d=>esc(dmes(d.parcelas[0].venc))).join(', ')}</td>
+      <td class="r n">${moeda(g.map(d=>d.parcelas[0]).sort((a,b)=>String(a.venc).localeCompare(String(b.venc))).pop().valor)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  modal('Transformar em contas fixas', 'ti-calendar-repeat', b,
+    `<button class="btn gh" onclick="closeModal('mk-form')">Cancelar</button>
+     <button class="btn pu" onclick="dpFixaConverter()"><i class="ti ti-check"></i>Transformar</button>`, 'lg');
+}
+async function dpFixaConverter(){
+  const cand = dpFixaCandidatas(await dbGetAll('despesas'));
+  let n = 0;
+  for(let k=0;k<cand.length;k++){
+    const e = document.getElementById('dpc-'+k); if(e && !e.checked) continue;
+    const g = cand[k].slice().sort((a,b)=>String(a.parcelas[0].venc).localeCompare(String(b.parcelas[0].venc)));
+    const base = g[g.length-1];
+    const parcelas = g.map(d=>({...d.parcelas[0]})).sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    const reg = {...base, fixa:true, dia:Number(String(base.parcelas[0].venc||'').slice(8,10))||10, parcelas,
+                 lancarFin:g.some(d=>d.lancarFin)};
+    for(const d of g) if(d.id !== base.id){ await finLoad(); await finDelPor('despesaId', d.id); await dbDel('despesas', d.id); }
+    await dbPut('despesas', reg);
+    try{ await dpSincFin(reg); }catch(err){ console.error(err); }
+    n++;
+  }
+  closeModal('mk-form');
+  DP_ABA = 'fixas';
+  toast(`${n} conta(s) agora são fixas.`);
+  despesasRender();
 }
 
 /* ------------------------------------------------------------------ cadastro / edição */
@@ -261,8 +463,8 @@ async function dpForm(id, pre){
     <div id="dp-parcs"></div>
     <div class="fg"><label>Observações</label><input id="dp-obs" value="${esc(d?d.obs||'':'')}" placeholder="Ex.: acordo feito por telefone, protocolo 123"></div>
     <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:6px">
-      <input type="checkbox" id="dp-fixa" style="margin-top:3px;width:16px;height:16px" ${d&&d.fixa?'checked':''}>
-      <span><b>Conta fixa (todo mês)</b><br><span class="tt">Ganha o selo "todo mês" na lista. O botão de repetir (↻) lança de novo no mês seguinte com um clique.</span></span></label>
+      <input type="checkbox" id="dp-fixa" style="margin-top:3px;width:16px;height:16px" ${d&&d.fixa?'checked':''} onchange="dpParcDesenhar()">
+      <span><b>Conta fixa (todo mês)</b><br><span class="tt">Vai para a aba "Contas fixas": uma linha por conta, o valor de cada mês pode mudar e o pagamento se marca com um clique. O mês seguinte já fica criado.</span></span></label>
     <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:6px">
       <input type="checkbox" id="dp-fin" style="margin-top:3px;width:16px;height:16px" ${d&&d.lancarFin?'checked':''}>
       <span><b>Lançar também no Financeiro da empresa</b><br><span class="tt">Deixe desmarcado para conta só de casa. Marcado, cada parcela vira uma despesa no Financeiro (Geral · Pró-labore e retiradas).</span></span></label>
@@ -301,15 +503,22 @@ function dpParcSoma(){
   el.textContent = moeda(soma);
   el.style.color = Math.abs(soma - num(val('dp-valor'))) > 0.009 ? 'var(--red)' : '';
 }
+/* conta fixa com vários meses: o total é a soma dos meses (não reparte) */
+function dpFixaTotalForm(){
+  if(!chk('dp-fixa') || DP_PARC.length < 2) return;
+  const e = document.getElementById('dp-valor'); if(e) e.value = Math.round(DP_PARC.reduce((s,p)=>s+num(p.valor),0)*100)/100;
+}
 function dpParcDesenhar(){
   const box = document.getElementById('dp-parcs'); if(!box) return;
   const N = DP_PARC.length;
+  const fixa = chk('dp-fixa');
+  ['dp-np','dp-valor','dp-venc1'].forEach(k=>{ const e = document.getElementById(k); if(e) e.readOnly = fixa && N>1; });
   box.innerHTML = `<div class="card tw" style="margin:4px 0 10px"><div class="bd"><table>
-    <thead><tr><th class="c">${N>1?'Parcela':'Pagamento'}</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
+    <thead><tr><th class="c">${fixa?'Mês':(N>1?'Parcela':'Pagamento')}</th><th class="r">Valor (R$)</th><th class="c">Vencimento</th>
       <th class="c">Data do pagamento</th><th>Observação</th><th class="c">Situação</th></tr></thead><tbody>
     ${DP_PARC.map((p,i)=>`<tr>
-      <td class="c n"><b>${N>1?`${i+1}/${N}`:'à vista'}</b></td>
-      <td class="r"><input id="dp-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:120px;text-align:right" oninput="dpParcLer();dpParcSoma()"></td>
+      <td class="c n"><b>${fixa&&p.venc?esc(dmes(p.venc)):(N>1?`${i+1}/${N}`:'à vista')}</b></td>
+      <td class="r"><input id="dp-pv${i}" type="number" step="0.01" value="${num(p.valor)}" style="max-width:120px;text-align:right" oninput="dpParcLer();dpFixaTotalForm();dpParcSoma()"></td>
       <td class="c"><input id="dp-pd${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.venc||'')}" onchange="dpParcLer()"></td>
       <td class="c"><div style="display:flex;gap:6px;justify-content:center;align-items:center">
         <input id="dp-pp${i}" type="date" min="1900-01-01" max="2199-12-31" value="${esc(p.dtPag||'')}" oninput="dpParcLer();dpParcSelo(${i})" onchange="dpParcLer();dpParcSelo(${i})">
@@ -335,6 +544,10 @@ function dpLerForm(){
   const ruim = [...document.querySelectorAll('[id^="dp-pp"],[id^="dp-pd"],#dp-data,#dp-venc1')].find(e=>e.value && !negDataOk(e.value));
   if(ruim) return {erro:'Tem uma data com o ano incompleto. Confira as datas antes de salvar.'};
   d.parcelas = DP_PARC.map(p=>({valor:num(p.valor), venc:p.venc, dtPag:p.dtPag||'', obs:p.obs||''}));
+  if(d.fixa){
+    d.parcelas.sort((a,b)=>String(a.venc).localeCompare(String(b.venc)));
+    d.dia = Number(String(d.parcelas[d.parcelas.length-1].venc).slice(8,10)) || 10;
+  }
   return d;
 }
 
@@ -342,10 +555,10 @@ function dpLerForm(){
 function dpParaFin(d){
   const N = d.parcelas.length;
   return d.parcelas.map((p,i)=>({tipo:'despesa', un:'geral', cat:'Pró-labore e retiradas',
-    desc:`Despesa pessoal: ${d.desc}${N>1?` — parcela ${i+1}/${N}`:''}`, valor:num(p.valor),
+    desc:`Despesa pessoal: ${d.desc}${d.fixa&&p.venc?` — ${dmes(p.venc)}`:(N>1?` — parcela ${i+1}/${N}`:'')}`, valor:num(p.valor),
     data:p.venc||d.data, venc:p.venc||d.data, status:p.dtPag?'Pago':'Pendente', dtPag:p.dtPag||'',
     forma:d.forma||'', pessoa:d.credor||'', obs:[d.obs,p.obs].filter(Boolean).join(' · '),
-    refTipo:'despesa', refId:d.id, refNome:'Despesa pessoal — '+d.desc,
+    refTipo:'', refId:null, refNome:'Despesa pessoal — '+d.desc,
     despesaId:d.id, parcela:i+1, origem:'Despesas pessoais'}));
 }
 async function dpSincFin(d){

@@ -221,6 +221,7 @@ async function negForm(id, tipoNovo){
   const t = negTipo(tipo);
   const pessoas = await dbGetAll('pessoas');
   const unSel = n ? n.un : (tipo==='venda'||tipo==='compra' ? 'produtos' : 'geral');
+  const refs = await refsDaUnidade(unSel);
   const pago = n ? negPago(n) : tipo!=='empreita';   /* empreita costuma ser paga no fim */
   const cats = t.fin==='receita' ? CAT_REC : CAT_DESP;
 
@@ -262,8 +263,12 @@ async function negForm(id, tipoNovo){
       <div class="fg"><label>Data <span class="rq">*</span></label><input id="ng-data" type="date" value="${n?(n.data||hoje()):hoje()}"${n?'':` onchange="document.getElementById('ng-venc').value=this.value;if(num(val('ng-np'))>1)negParcGerar()"`}></div>
       <div class="fg"><label>${esc(t.pessoa)}</label><input id="ng-pessoa" list="ng-pl" value="${esc(n?n.pessoa||'':'')}">
         <datalist id="ng-pl">${pessoas.map(p=>`<option value="${esc(p.nome)}">`).join('')}</datalist></div>
-      <div class="fg"><label>Frente do negócio</label><select id="ng-un">
+      <div class="fg"><label>Frente do negócio</label><select id="ng-un" onchange="negTrocarUn(this.value)">
         ${[...UNIDADES, UN_GERAL].map(x=>`<option value="${x.id}" ${unSel===x.id?'selected':''}>${esc(x.curto)}</option>`).join('')}</select></div></div>
+    <div class="fr3"><div class="fg" style="grid-column:span 2"><label>Vinculado a</label><select id="ng-ref">
+        <option value="">— nada específico —</option>
+        ${refs.map(r=>`<option value="${r.tipo}:${r.id}" ${n&&n.refTipo===r.tipo&&Number(n.refId)===Number(r.id)?'selected':''}>${esc(r.nome)}</option>`).join('')}</select>
+      <span class="hint">Escolha o veículo, imóvel, obra ou produto deste negócio. Só ele recebe o lançamento na ficha.</span></div><div class="fg"></div></div>
     ${esp}
     <div class="fr4">
       <div class="fg"><label>Situação</label><select id="ng-status" onchange="negParcDesenhar()">
@@ -375,7 +380,10 @@ function negParcSoma(){
 
 /* lê o formulário e devolve o registro (sem salvar) ou {erro} */
 function negLerForm(tipo){
-  const d = {tipo, data:val('ng-data'), pessoa:val('ng-pessoa'), un:val('ng-un')||'geral',
+  const ref = val('ng-ref'); let refTipo = '', refId = null, refNome = '';
+  if(ref){ const [rt, ri] = ref.split(':'); refTipo = rt; refId = Number(ri);
+    const o = document.querySelector(`#ng-ref option[value="${ref}"]`); refNome = o ? o.textContent : ''; }
+  const d = {tipo, data:val('ng-data'), pessoa:val('ng-pessoa'), un:val('ng-un')||'geral', refTipo, refId, refNome,
              desc:val('ng-desc'), status:val('ng-status')==='Pendente'?'Pendente':'Pago',
              venc:val('ng-venc'), forma:val('ng-forma'), cat:val('ng-cat'), obs:val('ng-obs'),
              lancarFin: chk('ng-fin')};
@@ -412,7 +420,10 @@ function negParaFin(n){
   return {tipo:t.fin, desc, valor:negTotal(n), un:n.un||'geral', cat:n.cat||t.cat,
           data:n.data, venc:n.venc||n.data, status:n.status, dtPag:n.status==='Pago'?(n.dtPag||n.data):'',
           forma:n.forma||'', pessoa:n.pessoa||'', obs:n.obs||'',
-          refTipo:'negocio', refId:n.id, refNome:t.curto+' — '+n.desc,
+          /* refId é o id do veículo/imóvel/obra escolhido — NUNCA o id do negócio:
+             as fichas filtram por frente + refId, e o id do negócio batia com o
+             id de um veículo (a venda do Celta aparecia no caminhão) */
+          refTipo:n.refTipo||'', refId:n.refId||null, refNome:n.refNome||'',
           negocioId:n.id, origem:'Registro de negócios'};
 }
 /* um lançamento por parcela (ou um só, à vista) */
@@ -515,4 +526,44 @@ async function negCardHub(){
             <div class="res" style="color:${r.saldo>=0?'var(--green)':'var(--red)'}">${moedaK(r.saldo)}</div></div>
           <div class="go">Abrir <i class="ti ti-arrow-right"></i></div></div>
       </div></div>`;
+}
+
+/* ------------------------------------------------------------------ vínculo e conserto */
+async function negTrocarUn(un){
+  const refs = await refsDaUnidade(un);
+  const s = document.getElementById('ng-ref');
+  if(s) s.innerHTML = `<option value="">— nada específico —</option>` +
+    refs.map(r=>`<option value="${r.tipo}:${r.id}">${esc(r.nome)}</option>`).join('');
+}
+/* Até a 1.0.64 o lançamento gerado pelo Negócios (e pelas Despesas) levava o
+   id do PRÓPRIO negócio em refId. A ficha do veículo/imóvel/obra filtra por
+   frente + refId, então o negócio nº 1 caía no veículo nº 1. Este conserto
+   roda uma vez por sessão e põe em refId o vínculo certo (ou nenhum). */
+let NEG_REFS_OK = false;
+async function negCorrigirRefs(){
+  if(NEG_REFS_OK) return 0;
+  NEG_REFS_OK = true;
+  try{ return await negCorrigirRefsAgora(); }catch(e){ console.error('conserto dos vínculos', e); return 0; }
+}
+async function negCorrigirRefsAgora(){
+  await finLoad();
+  const errados = FIN.filter(l=>(l.negocioId && l.refTipo==='negocio') || (l.despesaId && l.refTipo==='despesa'));
+  if(!errados.length) return 0;
+  const negs = {}, dps = {};
+  (await dbGetAll('negocios')).forEach(n=>negs[n.id]=n);
+  (await dbGetAll('despesas')).forEach(d=>dps[d.id]=d);
+  for(const l of errados){
+    const o = l.negocioId ? negs[l.negocioId] : dps[l.despesaId];
+    await dbPut('financeiro', {...l, refTipo:(o&&o.refTipo)||'', refId:(o&&o.refId)||null, refNome:(o&&o.refNome)||''});
+  }
+  await finLoad();
+  return errados.length;
+}
+/* editar a partir de uma lista de movimentos: abre a origem (negócio ou
+   despesa) quando houver, senão o próprio lançamento do Financeiro */
+async function finEditarOrigem(lid){
+  const l = await dbGet('financeiro', lid); if(!l) return;
+  if(l.negocioId && await dbGet('negocios', l.negocioId)) return negForm(l.negocioId);
+  if(l.despesaId && typeof dpForm==='function' && await dbGet('despesas', l.despesaId)) return dpForm(l.despesaId);
+  return finLancForm(lid);
 }

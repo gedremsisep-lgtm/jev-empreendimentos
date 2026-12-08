@@ -2,9 +2,9 @@
    JeV EMPREENDIMENTOS — Núcleo: banco, navegação em hub, utilitários, gráficos
    ========================================================================= */
 
-const SISTEMA_VERSAO = '1.0.64';   // versão do sistema — trocada por ./versao.sh
+const SISTEMA_VERSAO = '1.0.65';   // versão do sistema — trocada por ./versao.sh
 const DB_NAME = 'JEV_DB';
-const DB_VERSION = 12;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais
+const DB_VERSION = 13;   // v2: guias · v3: lixeira e sync · v4: afiliados · v5: garimpo · v6: cortes · v7: estúdio · v8: midiateca · v9: vigias do negócio · v10: impressão 3D · v11: registro de negócios · v12: despesas pessoais · v13: projetos de obra
 const STORES = [
   'config','contas','financeiro','recorrencias','pessoas',
   'obras','etapas','orcamento','insumos','compras','estoque','equipe','apontamentos','rdo','projetos','medicoes',
@@ -13,7 +13,7 @@ const STORES = [
   'guias','lixeira','sync',
   'programas','roteiros','publicacoes','garimpos','cortes','producoes','midiateca','vigias',
   'impressoras3d','filamentos','movfilamento','orcamentos3d','produtos3d','producoes3d',
-  'negocios','despesas'
+  'negocios','despesas','obrasprojetos'
 ];
 let db = null;
 

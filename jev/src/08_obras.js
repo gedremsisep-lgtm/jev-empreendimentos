@@ -121,6 +121,7 @@ async function obrasExportarRetrato(btn){
 
 /* ---------- Lista de obras ---------- */
 async function obrasRender(){
+  if(OB_TAB==='projetos'){ await obProjRender(); return; }
   const obras = await dbGetAll('obras');
   const root  = document.getElementById('obras-root');
   const resumos = {};
@@ -139,6 +140,7 @@ async function obrasRender(){
     <button class="btn gh" onclick="conjuntoForm()"><i class="ti ti-home-plus"></i>Conjunto de casas</button>
     <button class="btn gh" id="btn-ob-retrato" onclick="obrasExportarRetrato(this)" title="Grava as obras de verdade em workspace/retrato-jev.json, para o Gerente de Obras e a equipe lerem"><i class="ti ti-send"></i>Enviar p/ Agentes</button>
     <button class="btn" onclick="obraForm()"><i class="ti ti-plus"></i>Nova Obra</button></div>`;
+  html += await obTabsHtml();
 
   html += `<div class="kg">
     <div class="kc bl"><div class="lb"><i class="ti ti-building"></i>Obras</div><div class="vl">${obras.length}</div>
@@ -172,7 +174,9 @@ async function obrasRender(){
         <div class="oh"><div class="oi" style="background:${ti.cor}1A;color:${ti.cor}"><i class="ti ${ti.ic}"></i></div>
           <div style="flex:1;min-width:0"><b style="display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.nome)}</b>
             <span class="tt">${esc(o.cod)} · ${esc(o.tipo)}${o.modelo?' · '+esc(o.modelo):''}</span></div>
-          <span class="st ${ST_OBRA[o.status]||'s-nt'}">${esc(o.status)}</span></div>
+          <span class="st ${ST_OBRA[o.status]||'s-nt'}">${esc(o.status)}</span>
+          <button class="btn sm gh" title="Excluir obra" style="padding:5px 7px;color:var(--red)"
+            onclick="event.stopPropagation();obraDel(${o.id})"><i class="ti ti-trash"></i></button></div>
         ${vr?`<div style="padding:0 12px 2px"><span class="st" style="background:${vr.cor}1A;color:${vr.cor}">
           <i class="ti ${vr.ic}"></i>${esc(o.variacao)}</span></div>`:''}
         <div class="ob">
@@ -394,7 +398,8 @@ async function obraSave(id){
 }
 
 async function obraDel(id){
-  confirmar('Excluir obra','Todos os dados vinculados (cronograma, orçamento, custos, compras, apontamentos, diários, medições e projetos) serão apagados. Deseja continuar?', async ()=>{
+  const ob = await dbGet('obras',id);
+  confirmar('Excluir obra',(ob?`<b>${esc(ob.cod)} — ${esc(ob.nome)}</b><br>`:'')+'Todos os dados vinculados (cronograma, orçamento, custos, compras, apontamentos, diários, medições e projetos) serão apagados. Deseja continuar?', async ()=>{
     for(const s of ['etapas','orcamento','compras','estoque','apontamentos','rdo','projetos','medicoes']){
       const its = await dbByObra(s,id);
       for(const it of its) await dbDel(s,it.id);
@@ -402,6 +407,9 @@ async function obraDel(id){
     for(const l of FIN.filter(x=>x.un==='obras' && Number(x.refId)===Number(id))) await dbDel('financeiro',l.id);
     await finLoad();
     await dbDel('obras',id);
+    /* o projeto que gerou a obra continua guardado, só perde o vínculo */
+    for(const p of (await dbGetAll('obrasprojetos')).filter(p=>Number(p.obraId)===Number(id)))
+      await dbPut('obrasprojetos',{...p, obraId:null, obs:[p.obs,'Obra gerada foi excluída em '+dbr(hoje())+'.'].filter(Boolean).join('\n')});
     if(Number(OBRA)===Number(id)) OBRA = null;
     closeModal('mk-form');
     toast('Obra excluída.','aw');
@@ -493,6 +501,7 @@ async function obraDetalhe(id){
     <button class="btn dk" onclick="closeModal('mk-form');setObraAtiva(${id});go('crono')"><i class="ti ti-calendar-stats"></i>Cronograma</button>
     <button class="btn pu" onclick="closeModal('mk-form');setObraAtiva(${id});go('orc')"><i class="ti ti-calculator"></i>Orçamento</button>
     <button class="btn am" onclick="printFichaObra(${id})"><i class="ti ti-printer"></i>Imprimir ficha</button>
+    <button class="btn rd" onclick="obraDel(${id})"><i class="ti ti-trash"></i>Excluir</button>
     <button class="btn" onclick="obraForm(${id})"><i class="ti ti-edit"></i>Editar</button>`;
   modal(o.nome,'ti-'+ti.ic.replace('ti-',''),b,f,'lg');
 }
