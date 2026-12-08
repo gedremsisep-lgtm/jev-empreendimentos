@@ -1,17 +1,21 @@
 {
   "sistema": "JeV Empreendimentos",
-  "versao": "1.0.65",
-  "arquivo": "jev-1.0.65.html",
+  "versao": "1.0.66",
+  "arquivo": "jev-1.0.66.html",
   "data": "2026-12-08",
-  "sha256": "87e9b74a2c79897de90c70393b0a9990445b64896ba4ca212c70bf162cc64114",
-  "tamanho": 2887741,
+  "sha256": "b69e26bddb3d242e7eeb7e11887a87b59463bfdf63707ab166fe2bc852e8ddf4",
+  "tamanho": 2902977,
   "notas": [
-    "Despesas pessoais: aba Contas fixas, mês a mês, com valor do mês e botão Pagar",
-    "Negócios: campo Vinculado a, e a ficha do veículo não mostra mais a venda de outro veículo; botão editar nas fichas",
-    "Obras: excluir obra e aba Projetos, que vira obra ao autorizar"
+    "Despesas pessoais: aba Contas variáveis com cartões de crédito (fatura do mês) e contratos (financiamento, consórcio, empréstimo, renegociação) com pagas, faltam, saldo devedor e botão Pagar"
   ],
-  "substitui": "1.0.64",
+  "substitui": "1.0.65",
   "anteriores": [
+    {
+      "versao": "1.0.65",
+      "arquivo": "jev-1.0.65.html",
+      "sha256": "87e9b74a2c79897de90c70393b0a9990445b64896ba4ca212c70bf162cc64114",
+      "data": "2026-12-08"
+    },
     {
       "versao": "1.0.64",
       "arquivo": "jev-1.0.64.html",
@@ -40,12 +44,6 @@
       "versao": "1.0.60",
       "arquivo": "jev-1.0.60.html",
       "sha256": "7634099097f7825c263997ca38d688404c58a0f4d463985ebda03dec4fcfd5c4",
-      "data": "2026-12-06"
-    },
-    {
-      "versao": "1.0.59",
-      "arquivo": "jev-1.0.59.html",
-      "sha256": "8c5f42dad44e21b27c8db7c055e705e2a29597845075f6e17829845a213f0bec",
       "data": "2026-12-06"
     }
   ]
